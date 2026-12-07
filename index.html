@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7f7fb">
+  <meta name="description" content="Model the proof-of-value investment, scale costs, and payback for your next Ops Fabric idea.">
+  <title>BT International OpsFabric simulation lab</title>
+  <meta name="application-name" content="BT International OpsFabric simulation lab">
+  <link rel="icon" href="assets/bt.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="live-operations.css">
+  <link rel="stylesheet" href="operations-campus.css">
+  <link rel="stylesheet" href="idea-briefing.css">
+  <link rel="stylesheet" href="field-operations.css">
+  <link rel="stylesheet" href="idea-mission.css">
+  <link rel="stylesheet" href="benchmark.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="header-inner">
+      <button class="brand" type="button" data-view="home" aria-label="BT International OpsFabric simulation lab home">
+        <span class="bt-mark" aria-hidden="true"></span>
+        <span class="brand-text"><strong>BT International</strong><span>Ops Fabric</span></span>
+      </button>
+      <nav class="site-nav" aria-label="Workspace">
+        <button type="button" data-view="home" class="nav-button" aria-current="page"><span data-icon="grid"></span> Idea simulator</button>
+        <button type="button" data-view="ideas" class="nav-button"><span data-icon="folder"></span> My ideas</button>
+      </nav>
+      <button type="button" class="button method-trigger" data-method><span data-icon="help"></span><span>Methodology</span></button>
+    </div>
+  </header>
+  <main id="main" class="workspace">
+    <div id="home-page">
+      <section class="hero" aria-labelledby="hero-heading">
+        <div class="hero-copy">
+          <div class="hero-kicker"><span data-icon="sparkles"></span> BT International OpsFabric simulation lab</div>
+          <h1 id="hero-heading">From idea to<br><em>investment case.</em></h1>
+          <p>Model the cost of proving and scaling your idea, compare it with the market, and see when it could pay back.</p>
+        </div>
+      </section>
+      <div class="intake-layout">
+        <section class="card intake-card" aria-labelledby="intake-title">
+          <div class="card-heading">
+            <div class="heading-title">
+              <span class="icon-tile icon-tile--large" data-icon="bulb"></span>
+              <div>
+                <h2 id="intake-title" tabindex="-1">New simulation</h2>
+                <p>Describe your idea and enter your investment assumptions.</p>
+              </div>
+            </div>
+            <div class="example-actions"><button type="button" class="button button--outlined sample-button" id="load-example"><span data-icon="flask"></span> Load example</button><button type="button" class="button button--outlined sample-button" id="load-security-example"><span data-icon="flask"></span> Security example</button></div>
+          </div>
+          <form id="idea-form">
+            <div class="form-section">
+              <h3>Idea details</h3>
+              <div class="fields">
+                <label>Idea name <input name="title" placeholder="e.g. Predictive network assurance" maxlength="100" required></label>
+                <label>Focus area <select name="category" required><option value="">Select a focus area</option></select></label>
+                <label>What problem are you solving? <textarea name="problem" placeholder="Describe the operational problem…" maxlength="1200" required></textarea></label>
+                <label>What solution are you proposing? <textarea name="solution" placeholder="Describe the approach and who would use it…" maxlength="1200" required></textarea></label>
+              </div>
+            </div>
+            <div class="form-section">
+              <div class="section-heading"><h3>Investment and return</h3><span class="soft-label">GBP</span></div>
+              <div class="fields money-fields">
+                <label>Total capex budget <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="budget" placeholder="350,000" min="0" max="1000000000000" step="0.01" required></span></label>
+                <label>Proof of value (PoV) capex <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="povCapex" placeholder="60,000" min="0" max="1000000000000" step="0.01" required></span></label>
+                <label>Scale capex <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="scaleCapex" placeholder="240,000" min="0" max="1000000000000" step="0.01" required></span></label>
+                <label>Annual gross benefit <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="annualBenefit" placeholder="420,000" aria-describedby="gross-hint" min="0" max="1000000000000" step="0.01" required></span><span id="gross-hint" class="field-hint">At 100% adoption, after direct costs.</span></label>
+                <label>Annual operating cost <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="annualOpex" placeholder="72,000" min="0" max="1000000000000" step="0.01" required></span></label>
+                <label>PoV duration <span class="unit-input has-suffix"><input type="number" name="povMonths" value="3" min="0" max="35" step="1" required><span aria-hidden="true">months</span></span></label>
+              </div>
+              <details class="advanced">
+                <summary><span data-icon="sliders"></span> Rollout assumptions <span class="advanced-values" id="advanced-values">85% adoption · 6-month ramp</span><span class="chevron" data-icon="chevron"></span></summary>
+                <div class="fields">
+                  <label>Target adoption <span class="unit-input has-suffix"><input type="number" name="adoption" value="85" min="0" max="100" step="1" required><span aria-hidden="true">%</span></span></label>
+                  <label>Months to target adoption <span class="unit-input has-suffix"><input type="number" name="rampMonths" value="6" min="0" max="36" step="1" required><span aria-hidden="true">months</span></span></label>
+                </div>
+              </details>
+            </div>
+            <div class="form-actions">
+              <span class="local-note"><span data-icon="lock"></span> Ideas are saved in this browser.</span>
+              <button type="submit" class="button button--primary"><span data-icon="play"></span> Run simulation</button>
+            </div>
+          </form>
+        </section>
+        <aside aria-label="Simulation outputs" class="intake-aside">
+          <div class="card output-card">
+            <h2>What you’ll get</h2>
+            <div class="output-list">
+              <div class="output-item"><span class="icon-tile" data-icon="wallet"></span><div><h3>Investment &amp; payback</h3><p>PoV and scale costs, budget headroom, and time to break even.</p></div></div>
+              <div class="output-item"><span class="icon-tile" data-icon="chart"></span><div><h3>Scenario comparison</h3><p>See how the downside, base, and upside cases change the return.</p></div></div>
+              <div class="output-item"><span class="icon-tile" data-icon="gamepad"></span><div><h3>Idea-specific game</h3><p>Play the problem you submitted, use the proposed solution, and see its effect in a simulated scenario.</p></div></div>
+              <div class="output-item"><span class="icon-tile" data-icon="layers"></span><div><h3>Competitor benchmark</h3><p>Compare real offers, public price points, and potential advantages for BT International.</p></div></div>
+              <div class="output-item"><span class="icon-tile" data-icon="check-circle"></span><div><h3>Investment verdict</h3><p>See whether to proceed to PoV and what to validate first.</p></div></div>
+            </div>
+          </div>
+          <div class="aside-note">
+            <span class="icon-tile" data-icon="info"></span>
+            <div><h3>Planning estimates</h3><p>The model uses your inputs. You can refine them and rerun the simulation at any time.</p></div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <section id="report-page" hidden aria-label="Simulation results"></section>
+    <section id="ideas-page" hidden aria-labelledby="ideas-title">
+      <div class="page-heading">
+        <div><h1 id="ideas-title" tabindex="-1">My ideas</h1><p>Review and rerun simulations saved in this browser.</p></div>
+        <button type="button" class="button button--primary" data-new><span data-icon="plus"></span> New simulation</button>
+      </div>
+      <div id="idea-list"></div>
+    </section>
+  </main>
+  <footer class="site-footer"><div class="footer-inner">
+    <span>BT International <span class="footer-dot">·</span> Ops Fabric</span>
+    <button type="button" class="footer-link" data-method>How the model works</button>
+  </div></footer>
+  <div class="toast" id="toast" role="status" hidden></div>
+  <dialog id="method-dialog" aria-labelledby="method-title">
+    <div class="dialog-heading"><div class="heading-title"><span class="icon-tile icon-tile--large" data-icon="sliders"></span><h2 id="method-title">Methodology</h2></div><form method="dialog"><button class="button icon-button" aria-label="Close methodology"><span data-icon="close"></span></button></form></div>
+    <div class="dialog-body">
+      <h3>Cash flow and payback</h3>
+      <p>The model uses 36 months of undiscounted GBP cash flows. It charges PoV capex up front, scale capex at the end of the PoV, and operating costs from the month after scale. Benefits start then and grow linearly to your target adoption. Payback is the first non-negative month after the last deficit in the model. Three-year ROI is net cash flow divided by total capex and operating cost within the model horizon.</p>
+      <h3>Scenario changes</h3>
+      <div class="table-scroll"><table id="method-scenarios"><caption>Multipliers applied to your base inputs</caption><thead><tr><th scope="col">Scenario</th><th scope="col">Adoption</th><th scope="col">Benefit</th><th scope="col">Scale capex</th><th scope="col">Ramp</th></tr></thead><tbody></tbody></table></div>
+      <h3>Suggested verdict</h3>
+      <p>Proceed to PoV when capex fits the entered budget, ongoing net benefit is positive, and payback is within 24 months. Review assumptions when payback takes 25–36 months. Rework the case if capex exceeds the budget, ongoing net benefit is zero or negative, or payback falls outside the period.</p>
+      <h3>Competitor coverage</h3>
+      <p>Benchmarking matches your problem and proposed solution to reviewed telco and vendor sources. Public prices show the currency, unit, and billing terms. Supplier quotes and unlisted prices are labelled separately. Use the positioning and PoV measures to test the idea against comparable offers.</p>
+    </div>
+  </dialog>
+</body>
+</html>
