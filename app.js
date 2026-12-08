@@ -426,3 +426,12 @@ document.querySelector('#method-scenarios tbody').innerHTML = orderedScenarios.m
     [preset.adoptionMultiplier, preset.benefitMultiplier, preset.scaleCostMultiplier, preset.rampMultiplier].map(value => '<td>' + value + '×</td>').join('') + '</tr>'
 }).join('')
 paintIcons(document)
+
+// Allow direct navigation from the executive portfolio dashboard.
+const dashboardParams = new URLSearchParams(window.location.search)
+const dashboardIdeaId = dashboardParams.get('idea')
+if (dashboardIdeaId) {
+  const dashboardIdea = getSaved().find(entry => entry.id === dashboardIdeaId)
+  if (dashboardIdea) { current = dashboardIdea; activeTab = 'overview'; showPage('report', false) }
+  else showPage('ideas', false)
+} else if (dashboardParams.get('view') === 'ideas') showPage('ideas', false)
