@@ -20,6 +20,7 @@ function titleForGroup(group) {
 
 function priceKind(pricing) {
   if (pricing.kind === 'published') return 'Public list price'
+  if (pricing.kind === 'metered') return 'Usage pricing'
   return pricing.kind === 'quote' ? 'Supplier quote' : 'Price unlisted'
 }
 
@@ -31,13 +32,25 @@ function kpi(value, label, note) {
   return `<article class="ci-kpi"><span>${safe(label)}</span><strong>${value}</strong><p>${safe(note)}</p></article>`
 }
 
+function keywords({ keywords, matched, offers }) {
+  return `<article class="ci-card ci-keywords">
+    <div class="ci-head"><div><h3>How your idea was matched</h3><p>The benchmark checks both fields against public supplier evidence.</p></div></div>
+    <dl class="ci-keyword-grid">
+      ${Object.entries(keywords).map(([field, terms]) => `<div><dt>${field === 'problem' ? 'Problem keywords' : 'Solution keywords'}</dt>
+        <dd>${terms.length ? `<ul>${terms.map(term => '<li>' + safe(term) + '</li>').join('')}</ul>` : 'No specific keywords identified'}</dd></div>`).join('')}
+    </dl>
+    ${matched === 0 ? `<div class="ci-baseline-empty"><strong>No market baseline available</strong>
+      <p>The reviewed sources contain no offer that matches specific terms from both your problem and solution.${offers.length ? ' The offers below are related references.' : ''}</p></div>` : ''}
+  </article>`
+}
+
 function position(report) {
   const { fit, closest } = report
   return `<article class="ci-card ci-position">
     <div class="ci-head"><div><h3>Where your idea could stand</h3><p>Positioning to test in the PoV</p></div></div>
     <strong>${safe(fit.angle)}</strong><p>${safe(fit.context)}</p>
     <dl class="ci-position-rows">
-      ${closest ? `<div><dt>Closest published capability</dt><dd>${safe(closest.vendor + ' ' + closest.offer)} · ${safe(closest.coverage[0] ?? '')}
+      ${closest ? `<div><dt>Closest documented offer</dt><dd>${safe(closest.vendor + ' ' + closest.offer)} · ${safe(closest.coverage[0] ?? '')}
         ${sourceLink(closest.sources[0], 'Capability source')}</dd></div>` : ''}
       <div><dt>What to measure</dt><dd>${safe(fit.test)}</dd></div>
     </dl>
@@ -49,13 +62,13 @@ function pricePanel(prices) {
     <div class="ci-head"><div><h3>Check a proposed price</h3><p>Use the same unit, market, and commitment as the published offer.</p></div></div>
     ${prices.length ? `<form class="ci-price-form" data-ci-price-form>
       <label>Published reference<select name="reference" aria-describedby="ci-price-terms" required>
-        ${prices.map(point => `<option value="${safe(point.key)}">${safe(point.vendor + ' · ' + point.tier + ' · ' + priceAmount(point))}</option>`).join('')}
+        ${prices.map(point => `<option value="${safe(point.key)}">${safe(point.vendor + ' · ' + point.tier + ' · ' + priceAmount(point) + (point.baseline ? '' : ' · Related offer'))}</option>`).join('')}
       </select></label>
       <p class="ci-cell-note" id="ci-price-terms" data-ci-terms></p>
       <label><span data-ci-amount-label>Proposed price</span><input name="amount" type="number" min="0" max="1000000000000" step="any" inputmode="decimal" placeholder="Enter a price" required></label>
       <button class="button button--primary" type="submit">Compare price</button>
     </form><output class="ci-price-result" aria-live="polite" data-ci-result></output>`
-    : `<p class="ci-empty">The matched sources give no usable numeric price. Compare the same service coverage, SLA, and term when you have a public tariff or supplier quote.</p>`}
+    : `<p class="ci-empty">The reviewed sources give no comparable numeric price. Match service coverage, SLA, and term when you have a tariff or supplier quote.</p>`}
   </article>`
 }
 
@@ -69,9 +82,11 @@ function rowPrices(offer) {
     <p class="ci-cell-note">${safe(pricing.note)}</p>`
 }
 
-function relevanceText(offer) {
-  const matches = [...offer.solutionTerms, ...offer.problemTerms].slice(0, 4)
-  return matches.length ? 'Matched ' + matches.join(', ') : 'Broad category reference'
+function matchDetails(offer) {
+  const scope = offer.baseline ? 'Problem and solution match' : 'Related reference'
+  return `<span class="ci-match-scope">${scope}</span>
+    ${[['Problem', offer.problemTerms], ['Solution', offer.solutionTerms]].map(([field, matches]) =>
+      matches.length ? `<span class="ci-cell-note"><strong>${field}</strong> ${matches.slice(0, 4).map(item => safe(item.term)).join(', ')}</span>` : '').join('')}`
 }
 
 function comparison(offers) {
@@ -81,7 +96,7 @@ function comparison(offers) {
       <thead><tr><th scope="col">Provider and offer</th><th scope="col">What they offer</th><th scope="col">Published price basis</th><th scope="col">Implication for BT International</th></tr></thead>
       <tbody>${offers.map(offer => `<tr>
         <th scope="row"><span class="ci-vendor">${safe(offer.vendor)}</span><span class="ci-offer">${safe(offer.offer)}</span>
-          <span class="ci-tag" data-market="${offer.group}">${titleForGroup(offer.group)}</span><span class="ci-cell-note">${safe(relevanceText(offer))}</span></th>
+          <span class="ci-tag" data-market="${offer.group}">${titleForGroup(offer.group)}</span>${matchDetails(offer)}</th>
         <td><p>${safe(offer.summary)}</p><ul class="ci-coverage">${offer.coverage.slice(0, 3).map(item => '<li>' + safe(item) + '</li>').join('')}</ul>
           ${sourceLink(offer.sources[0], 'Capability source')}</td>
         <td>${rowPrices(offer)}${sourceLink(offer.pricing.source, 'Pricing source')}</td>
@@ -100,7 +115,7 @@ function evidence(offers) {
     }
     const unique = Array.from(new Map(links.map(source => [source.url, source])).values())
     return `<details class="ci-entry"><summary>${safe(offer.vendor + ' · ' + offer.offer)}</summary>
-      <p>${safe(relevanceText(offer))}</p>
+      <div>${matchDetails(offer)}</div>
       <ul>${(offer.pricing.points ?? []).map(point => '<li>' + safe(priceAmount(point) + ' · ' + point.tier + ' · ' + point.region + '. ' + point.terms) + '</li>').join('')}</ul>
       <p>${unique.map(source => sourceLink(source)).join(' ')}</p>
     </details>`
@@ -111,15 +126,15 @@ function markup(report) {
   return `<div class="ci-report">
     <header class="ci-hero">
       <div><span class="ci-kicker"><span data-icon="chart"></span> Market evidence</span><h2>Competitive benchmark</h2>
-        <p>Compare relevant offers, public price points, and ways to position this idea.</p></div>
-      <div class="ci-snapshot"><span>Public-source snapshot</span><strong>${evidenceDate}</strong></div>
+        <p>See what suppliers offer for this idea, how they price it, and where BT International could compete.</p></div>
+      <div class="ci-snapshot"><span>Catalogue updated</span><strong>${evidenceDate}</strong></div>
     </header>
-    <div class="ci-kpis">
-      ${kpi(report.offers.length, 'Matched offers', report.matched + ' with idea keyword matches')}
+    ${keywords(report)}
+    ${report.offers.length ? `<div class="ci-kpis">
+      ${kpi(report.matched, 'Comparable offers', 'Specific keywords from both fields')}
       ${kpi(report.peerCount, 'Telco peers', 'Direct service and managed-offer references')}
       ${kpi(report.publishedCount, 'Offers with public prices', 'Native currency and plan terms')}
     </div>
-    <div class="ci-workbench">${position(report)}${pricePanel(report.prices)}</div>
     <article class="ci-card ci-comparison">
       <div class="ci-head"><div><h3>Compare offers</h3><p>Supplier product claims, public tariff points, and PoV comparisons</p></div>
         <div class="ci-controls" role="group" aria-label="Filter competitor offers">
@@ -128,9 +143,10 @@ function markup(report) {
       </div>
       <div data-ci-comparison>${comparison(report.offers)}</div>
     </article>
-    ${report.offers.length ? `<section class="ci-card ci-evidence"><div class="ci-head"><div><h3>Evidence and pricing terms</h3><p>Open the provider records behind the comparison.</p></div></div>
+    <div class="ci-workbench">${position(report)}${pricePanel(report.prices)}</div>
+    <section class="ci-card ci-evidence"><div class="ci-head"><div><h3>Evidence and pricing terms</h3><p>Open the provider records behind the comparison.</p></div></div>
       ${evidence(report.offers)}</section>` : ''}
-    <p class="ci-method">The app matches idea terms and category to reviewed public sources. Public list prices describe the listed scope, market, and billing term. Enterprise bids, discounts, deployment charges, and service inclusions can vary.</p>
+    <p class="ci-method">The benchmark searches a catalogue of reviewed supplier pages. Keyword matches identify possible comparisons. Public prices cover the stated market, plan, and billing term.</p>
   </div>`
 }
 
@@ -165,6 +181,7 @@ export function mountCompetitorBenchmark(root, idea, ideaId, paintIcons) {
     const point = selected()
     root.querySelector('[data-ci-amount-label]').textContent = 'Proposed price (' + point.currency + ' / ' + point.unit + ')'
     terms.textContent = priceAmount(point) + ' · ' + point.region + ' · ' + point.terms
+      + (point.baseline ? '' : ' This price is for a related offer.')
   }
 
   function compare(save = true) {

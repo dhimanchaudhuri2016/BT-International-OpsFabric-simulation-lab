@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f7f7fb">
   <meta name="description" content="Model the proof-of-value investment, scale costs, and payback for your next Ops Fabric idea.">
-  <title>BT International OpsFabric simulation lab</title>
   <meta name="application-name" content="BT International OpsFabric simulation lab">
+  <title>BT International OpsFabric simulation lab</title>
   <link rel="icon" href="assets/bt.svg" type="image/svg+xml">
   <link rel="stylesheet" href="styles.css">
   <link rel="stylesheet" href="live-operations.css">
@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="idea-briefing.css">
   <link rel="stylesheet" href="field-operations.css">
   <link rel="stylesheet" href="idea-mission.css">
+  <link rel="stylesheet" href="adaptive-mission.css">
   <link rel="stylesheet" href="benchmark.css">
   <script type="module" src="app.js"></script>
 </head>
@@ -23,12 +24,12 @@
     <div class="header-inner">
       <button class="brand" type="button" data-view="home" aria-label="BT International OpsFabric simulation lab home">
         <span class="bt-mark" aria-hidden="true"></span>
-        <span class="brand-text"><strong>BT International</strong><span>Ops Fabric</span></span>
+        <span class="brand-text"><strong>BT International</strong><span>OpsFabric simulation lab</span></span>
       </button>
       <nav class="site-nav" aria-label="Workspace">
         <button type="button" data-view="home" class="nav-button" aria-current="page"><span data-icon="grid"></span> Idea simulator</button>
         <button type="button" data-view="ideas" class="nav-button"><span data-icon="folder"></span> My ideas</button>
-        <a class="nav-button" href="dashboard.html" style="text-decoration:none"><span data-icon="chart"></span> Executive dashboard</a>
+        <a class="nav-button" href="dashboard.html"><span data-icon="chart"></span> Dashboard</a>
       </nav>
       <button type="button" class="button method-trigger" data-method><span data-icon="help"></span><span>Methodology</span></button>
     </div>
@@ -37,9 +38,8 @@
     <div id="home-page">
       <section class="hero" aria-labelledby="hero-heading">
         <div class="hero-copy">
-          <div class="hero-kicker"><span data-icon="sparkles"></span> BT International OpsFabric simulation lab</div>
-          <h1 id="hero-heading">From idea to<br><em>investment case.</em></h1>
-          <p>Model the cost of proving and scaling your idea, compare it with the market, and see when it could pay back.</p>
+          <h1 id="hero-heading">Test your <em>next idea.</em></h1>
+          <p>Build the investment case, compare competitor offers and play out the proposed solution.</p>
         </div>
       </section>
       <div class="intake-layout">
@@ -49,37 +49,54 @@
               <span class="icon-tile icon-tile--large" data-icon="bulb"></span>
               <div>
                 <h2 id="intake-title" tabindex="-1">New simulation</h2>
-                <p>Describe your idea and enter your investment assumptions.</p>
+                <p>Start with the problem and your proposed solution.</p>
               </div>
             </div>
             <div class="example-actions"><button type="button" class="button button--outlined sample-button" id="load-example"><span data-icon="flask"></span> Load example</button><button type="button" class="button button--outlined sample-button" id="load-security-example"><span data-icon="flask"></span> Security example</button></div>
           </div>
           <form id="idea-form">
             <div class="form-section">
-              <h3>Idea details</h3>
+              <div class="input-group-heading"><h3>The idea</h3></div>
               <div class="fields">
                 <label>Idea name <input name="title" placeholder="e.g. Predictive network assurance" maxlength="100" required></label>
                 <label>Focus area <select name="category" required><option value="">Select a focus area</option></select></label>
-                <label>What problem are you solving? <textarea name="problem" placeholder="Describe the operational problem…" maxlength="1200" required></textarea></label>
-                <label>What solution are you proposing? <textarea name="solution" placeholder="Describe the approach and who would use it…" maxlength="1200" required></textarea></label>
+                <label>Problem <textarea name="problem" placeholder="What happens today, and who is affected?" maxlength="1200" required></textarea></label>
+                <label>Proposed solution <textarea name="solution" placeholder="What would change, and how would it help?" maxlength="1200" required></textarea></label>
               </div>
             </div>
             <div class="form-section">
-              <div class="section-heading"><h3>Investment and return</h3><span class="soft-label">GBP</span></div>
+              <div class="input-group-heading"><h3>Investment and return</h3><p>Use estimates in GBP. Leave a benefit or operating cost blank if it does not apply.</p></div>
               <div class="fields money-fields">
-                <label>Total capex budget <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="budget" placeholder="350,000" min="0" max="1000000000000" step="0.01" required></span></label>
-                <label>Proof of value (PoV) capex <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="povCapex" placeholder="60,000" min="0" max="1000000000000" step="0.01" required></span></label>
-                <label>Scale capex <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="scaleCapex" placeholder="240,000" min="0" max="1000000000000" step="0.01" required></span></label>
-                <label>Annual gross benefit <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="annualBenefit" placeholder="420,000" aria-describedby="gross-hint" min="0" max="1000000000000" step="0.01" required></span><span id="gross-hint" class="field-hint">At 100% adoption, after direct costs.</span></label>
-                <label>Annual operating cost <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="annualOpex" placeholder="72,000" min="0" max="1000000000000" step="0.01" required></span></label>
-                <label>PoV duration <span class="unit-input has-suffix"><input type="number" name="povMonths" value="3" min="0" max="35" step="1" required><span aria-hidden="true">months</span></span></label>
+                <label>Approved capex budget <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="budget" placeholder="350,000" min="0" max="1000000000000" step="0.01" required></span></label>
+                <label>Proof of value (PoV) capex <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="povCapex" placeholder="0" min="0" max="1000000000000" step="0.01"></span></label>
+                <label>Rollout capex <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="scaleCapex" placeholder="0" min="0" max="1000000000000" step="0.01"></span></label>
+                <label>Annual cost savings <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="annualBenefit" placeholder="0" aria-describedby="savings-hint" min="0" max="1000000000000" step="0.01"></span><span id="savings-hint" class="field-hint">At 100% adoption, before new costs.</span></label>
+                <label>Annual incremental revenue <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="annualRevenue" placeholder="0" aria-describedby="revenue-hint" min="0" max="1000000000000" step="0.01"></span><span id="revenue-hint" class="field-hint">At 100% adoption, before new costs.</span></label>
+                <label>Annual operating cost <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="annualOpex" placeholder="0" aria-describedby="opex-hint" min="0" max="1000000000000" step="0.01"></span><span id="opex-hint" class="field-hint">New recurring costs at target adoption.</span></label>
               </div>
-              <details class="advanced">
-                <summary><span data-icon="sliders"></span> Rollout assumptions <span class="advanced-values" id="advanced-values">85% adoption · 6-month ramp</span><span class="chevron" data-icon="chevron"></span></summary>
+              <details class="advanced advanced-disclosure finance-inputs" id="finance-inputs">
+                <summary><span data-icon="sliders"></span> Finance assumptions <span class="advanced-values" id="advanced-values">3-month PoV · 85% adoption · 6-month ramp</span><span class="chevron" data-icon="chevron"></span></summary>
                 <div class="fields">
+                  <label>PoV duration <span class="unit-input has-suffix"><input type="number" name="povMonths" value="3" min="0" max="35" step="1" required><span aria-hidden="true">months</span></span></label>
                   <label>Target adoption <span class="unit-input has-suffix"><input type="number" name="adoption" value="85" min="0" max="100" step="1" required><span aria-hidden="true">%</span></span></label>
-                  <label>Months to target adoption <span class="unit-input has-suffix"><input type="number" name="rampMonths" value="6" min="0" max="36" step="1" required><span aria-hidden="true">months</span></span></label>
+                  <label>Rollout ramp <span class="unit-input has-suffix"><input type="number" name="rampMonths" value="6" min="0" max="36" step="1" required><span aria-hidden="true">months</span></span><span class="field-hint">Use 0 for full benefit from the first month after PoV.</span></label>
+                  <label>Annual NPV discount rate <span class="unit-input has-suffix"><input type="number" name="discountRate" min="0" max="1000" step="0.01" aria-describedby="npv-hint"><span aria-hidden="true">%</span></span><span class="field-hint" id="npv-hint">Enter the rate agreed with BT Finance to calculate NPV.</span></label>
+                  <label>One-off PoV operating cost <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="povOpex" placeholder="0" min="0" max="1000000000000" step="0.01"></span></label>
+                  <label>One-off implementation operating cost <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="implementationOpex" placeholder="0" min="0" max="1000000000000" step="0.01"></span></label>
                 </div>
+                <details class="advanced advanced-disclosure timing-inputs">
+                  <summary><span data-icon="clock"></span> Spending and cash timing <span class="chevron" data-icon="chevron"></span></summary>
+                  <div class="fields">
+                    <label>PoV capex and expense month <input type="number" name="povSpendMonth" min="0" max="36" step="1" placeholder="0"><span class="field-hint">Defaults to project start (month 0).</span></label>
+                    <label>Rollout capex and expense month <input type="number" name="scaleSpendMonth" min="0" max="36" step="1" placeholder="End of PoV"><span class="field-hint">Defaults to the end of PoV.</span></label>
+                    <label>Revenue collection delay <span class="unit-input has-suffix"><input type="number" name="revenueCashLag" placeholder="0" min="0" max="36" step="1"><span aria-hidden="true">months</span></span></label>
+                    <label>Operating cost payment delay <span class="unit-input has-suffix"><input type="number" name="opexCashLag" placeholder="0" min="0" max="36" step="1"><span aria-hidden="true">months</span></span></label>
+                    <label>Working capital movement <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="workingCapital" placeholder="0" min="-1000000000000" max="1000000000000" step="0.01"></span><span class="field-hint">Positive for cash tied up. Negative for cash released.</span></label>
+                    <label>Working capital month <input type="number" name="workingCapitalMonth" min="0" max="36" step="1" placeholder="End of PoV"></label>
+                    <label>Other cash movement <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="otherCashImpact" placeholder="0" min="-1000000000000" max="1000000000000" step="0.01"></span><span class="field-hint">Positive for a receipt. Negative for a payment.</span></label>
+                    <label>Other cash movement month <input type="number" name="otherCashMonth" min="0" max="36" step="1" placeholder="End of PoV"></label>
+                  </div>
+                </details>
               </details>
             </div>
             <div class="form-actions">
@@ -88,20 +105,18 @@
             </div>
           </form>
         </section>
-        <aside aria-label="Simulation outputs" class="intake-aside">
+        <aside aria-label="Simulation outputs" class="intake-aside submission-aside">
           <div class="card output-card">
-            <h2>What you’ll get</h2>
+            <h2>What the lab shows</h2>
             <div class="output-list">
-              <div class="output-item"><span class="icon-tile" data-icon="wallet"></span><div><h3>Investment &amp; payback</h3><p>PoV and scale costs, budget headroom, and time to break even.</p></div></div>
-              <div class="output-item"><span class="icon-tile" data-icon="chart"></span><div><h3>Scenario comparison</h3><p>See how the downside, base, and upside cases change the return.</p></div></div>
-              <div class="output-item"><span class="icon-tile" data-icon="gamepad"></span><div><h3>Idea-specific game</h3><p>Play the problem you submitted, use the proposed solution, and see its effect in a simulated scenario.</p></div></div>
-              <div class="output-item"><span class="icon-tile" data-icon="layers"></span><div><h3>Competitor benchmark</h3><p>Compare real offers, public price points, and potential advantages for BT International.</p></div></div>
-              <div class="output-item"><span class="icon-tile" data-icon="check-circle"></span><div><h3>Investment verdict</h3><p>See whether to proceed to PoV and what to validate first.</p></div></div>
+              <div class="output-item"><span class="icon-tile" data-icon="wallet"></span><div><h3>Investment decision</h3><p>Compare cash flow, EBITDA and returns across three scenarios.</p></div></div>
+              <div class="output-item"><span class="icon-tile" data-icon="layers"></span><div><h3>Market evidence</h3><p>See which competitor offers match your problem and solution.</p></div></div>
+              <div class="output-item"><span class="icon-tile" data-icon="gamepad"></span><div><h3>Playable mission</h3><p>Experience the disruption and test the response as a customer and a BT International specialist.</p></div></div>
             </div>
           </div>
           <div class="aside-note">
-            <span class="icon-tile" data-icon="info"></span>
-            <div><h3>Planning estimates</h3><p>The model uses your inputs. You can refine them and rerun the simulation at any time.</p></div>
+            <span class="icon-tile" data-icon="clock"></span>
+            <div><h3>24-month payback hurdle</h3><p>The verdict uses a two-year hurdle. ROI and NPV use the full three-year projection.</p></div>
           </div>
         </aside>
       </div>
@@ -124,13 +139,14 @@
     <div class="dialog-heading"><div class="heading-title"><span class="icon-tile icon-tile--large" data-icon="sliders"></span><h2 id="method-title">Methodology</h2></div><form method="dialog"><button class="button icon-button" aria-label="Close methodology"><span data-icon="close"></span></button></form></div>
     <div class="dialog-body">
       <h3>Cash flow and payback</h3>
-      <p>The model uses 36 months of undiscounted GBP cash flows. It charges PoV capex up front, scale capex at the end of the PoV, and operating costs from the month after scale. Benefits start then and grow linearly to your target adoption. Payback is the first non-negative month after the last deficit in the model. Three-year ROI is net cash flow divided by total capex and operating cost within the model horizon.</p>
+      <p>The forecast starts at month 0 and runs through month 36. Monthly savings and incremental revenue ramp to target adoption after PoV. The model schedules one-off expenses, capex, cash delays and working capital from your assumptions.</p>
+      <p>Payback is the first month cumulative cash reaches zero or above and stays there through month 36. Three-year ROI uses recognised benefits less operating costs and capex, divided by those costs. NPV discounts forecast cash flows using the annual rate you enter. Open Financials for the full ledger, formulas and glossary.</p>
       <h3>Scenario changes</h3>
       <div class="table-scroll"><table id="method-scenarios"><caption>Multipliers applied to your base inputs</caption><thead><tr><th scope="col">Scenario</th><th scope="col">Adoption</th><th scope="col">Benefit</th><th scope="col">Scale capex</th><th scope="col">Ramp</th></tr></thead><tbody></tbody></table></div>
       <h3>Suggested verdict</h3>
       <p>Proceed to PoV when capex fits the entered budget, ongoing net benefit is positive, and payback is within 24 months. Review assumptions when payback takes 25–36 months. Rework the case if capex exceeds the budget, ongoing net benefit is zero or negative, or payback falls outside the period.</p>
       <h3>Competitor coverage</h3>
-      <p>Benchmarking matches your problem and proposed solution to reviewed telco and vendor sources. Public prices show the currency, unit, and billing terms. Supplier quotes and unlisted prices are labelled separately. Use the positioning and PoV measures to test the idea against comparable offers.</p>
+      <p>Benchmarking matches keywords from your problem and proposed solution to a reviewed catalogue of public competitor sources. Public prices show the currency, unit and billing terms. Where the catalogue has no comparable offer, the report shows that there is no market baseline available.</p>
     </div>
   </dialog>
 </body>

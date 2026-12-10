@@ -2,10 +2,11 @@ import { compileMission } from './mission-content.js'
 import { peerEvidence } from './benchmark-peers.js'
 import { pricedEvidence } from './benchmark-priced.js'
 import { commercialEvidence } from './benchmark-commercial.js'
+import { additionalEvidence } from './benchmark-additional.js'
 
-const catalogue = [...peerEvidence, ...pricedEvidence, ...commercialEvidence]
+const catalogue = [...peerEvidence, ...pricedEvidence, ...commercialEvidence, ...additionalEvidence]
 
-export const evidenceDate = '7 December 2026'
+export const evidenceDate = '10 December 2026'
 
 const fitByDomain = {
   identity: {
@@ -70,48 +71,122 @@ const fitByDomain = {
   },
 }
 
-function normalized(text) {
-  return ' ' + String(text ?? '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim() + ' '
+const broadTerms = new Set([
+  'activation', 'automation', 'bandwidth', 'capacity', 'chat', 'cloud', 'connectivity',
+  'contact center', 'contact centre', 'customer experience', 'customer service', 'customer support', 'email',
+  'handoff', 'identity', 'monitoring', 'observability', 'orchestration', 'portal',
+  'provisioning', 'resilience', 'restore', 'routing', 'voice', 'workflow',
+])
+const stopWords = new Set(
+  'about across add after all also always among and apply are before being both bring business but can cannot cause change could deploy detected develop does down during each even every first for from further give had has have having help here how improve increase install into may might more most much need new now offer often once only other ours out over own people proposed quicker reduce same set should some still such system team than that the their them then there these they thing this those through time today together under use used user very want was were what when where which while will with within work would year you your'.split(' '),
+)
+
+function tokenKey(word) {
+  const key = word.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
+    .replace(/centre$/, 'center').replace(/isation$/, 'ization').replace(/ising$/, 'izing')
+  if (key.length < 4 || /(?:ddos|ss|us|ics|ops|aas|ware)$/.test(key)) return key
+  if (key.endsWith('ies')) return key.slice(0, -3) + 'y'
+  if (/(?:ches|shes|xes|sses)$/.test(key)) return key.slice(0, -2)
+  return key.endsWith('s') ? key.slice(0, -1) : key
 }
 
-function keywordHits(keywords, input) {
-  return [...new Set(keywords)].filter(keyword => input.includes(normalized(keyword)))
+function words(text) {
+  return Array.from(String(text ?? '').matchAll(/[\p{L}\p{N}]+/gu), match => ({
+    word: match[0], key: tokenKey(match[0]), start: match.index, end: match.index + match[0].length,
+  }))
 }
 
-function relevance(entry, idea, words) {
-  const solutionTerms = keywordHits(entry.keywords, words.solution)
-  const problemTerms = keywordHits(entry.keywords, words.problem).filter(term => !solutionTerms.includes(term))
-  const category = entry.categories.includes(idea.category)
-  const score = 5 * solutionTerms.length + 3 * problemTerms.length + Number(category)
-  return { ...entry, solutionTerms, problemTerms, category, score }
+function keywordPattern(label) {
+  const keys = words(label).map(word => word.key)
+  return { key: keys.join(' '), keys, broad: broadTerms.has(label), label }
+}
+
+const indexedOffers = catalogue.map(offer => ({
+  ...offer, patterns: [...new Map(offer.keywords.map(label => {
+    const pattern = keywordPattern(label)
+    return [pattern.key, pattern]
+  })).values()],
+}))
+const frequencies = new Map()
+for (const offer of indexedOffers) {
+  for (const pattern of offer.patterns) frequencies.set(pattern.key, (frequencies.get(pattern.key) ?? 0) + 1)
+}
+
+function keywordsIn(field, patterns) {
+  const tokens = words(field)
+  const bySpecificity = patterns.slice().sort((a, b) => b.keys.length - a.keys.length)
+  const matched = []
+  const covered = new Set()
+  for (const pattern of bySpecificity) {
+    const position = tokens.findIndex((_token, index) => pattern.keys.every(
+      (key, offset) => tokens[index + offset]?.key === key && !covered.has(index + offset),
+    ))
+    if (position < 0) continue
+    const last = position + pattern.keys.length - 1
+    for (let index = position; index <= last; index += 1) covered.add(index)
+    const term = field.slice(tokens[position].start, tokens[last].end)
+    const weight = pattern.broad ? 1 : 3 + pattern.keys.length + 1 / frequencies.get(pattern.key)
+    matched.push({ key: pattern.key, term, weight, specific: !pattern.broad })
+  }
+  return matched.sort((first, second) => second.weight - first.weight)
+}
+
+function relevance({ patterns, ...offer }, idea) {
+  const problemTerms = keywordsIn(String(idea.problem ?? ''), patterns)
+  const solutionTerms = keywordsIn(String(idea.solution ?? ''), patterns)
+  const category = offer.categories.includes(idea.category)
+  const score = 1.2 * strength(solutionTerms) + strength(problemTerms) + Number(category) / 4
+  const problemFit = problemTerms.some(term => term.specific)
+  const solutionFit = solutionTerms.some(term => term.specific)
+  const specific = problemFit || solutionFit
+  const baseline = problemFit && solutionFit
+  return { ...offer, problemTerms, solutionTerms, category, score, specific, baseline }
+}
+
+function strength(matches) {
+  return matches.slice(0, 3).reduce((sum, term, index) => sum + term.weight / (index + 1), 0)
+}
+
+function fieldTerms(field, offers, name) {
+  const matched = offers.flatMap(offer => offer[name]).sort((a, b) => b.weight - a.weight)
+  const wanted = new Map()
+  for (const { key, term } of matched) {
+    const represented = [...wanted.keys()].some(phrase => ` ${phrase} `.includes(` ${key} `))
+    if (!represented) wanted.set(key, term)
+    if (wanted.size === 6) break
+  }
+  if (wanted.size) return [...wanted.values()]
+
+  for (const { key, word } of words(field)) {
+    if (wanted.size >= 4) break
+    if (key.length >= 3 && !stopWords.has(key) && !/^\d+$/.test(key)) wanted.set(key, word)
+  }
+  return [...wanted.values()]
 }
 
 export function competitorBenchmark(idea) {
   const spec = compileMission(idea)
-  const words = {
-    solution: normalized(idea.solution),
-    problem: normalized([idea.title, idea.problem].join(' ')),
-  }
-  const ranked = catalogue.map(entry => relevance(entry, idea, words))
-    .filter(entry => entry.category || entry.solutionTerms.length || entry.problemTerms.length > 1)
-    .sort((first, second) => second.score - first.score || first.vendor.localeCompare(second.vendor, 'en-GB'))
-  const peer = ranked.filter(entry => entry.group === 'peer')
-  const platform = ranked.filter(entry => entry.group === 'platform')
-  const hasFeatureMatch = ranked.some(entry => entry.score > 1)
-  const relevant = entries => hasFeatureMatch
-    ? entries.filter(entry => entry.score > 1).slice(0, 4)
-    : entries.slice(0, 2)
-  const offers = [...relevant(peer), ...relevant(platform)]
+  const ranked = indexedOffers.map(entry => relevance(entry, idea))
+    .filter(entry => entry.specific || (entry.category && (entry.problemTerms.length || entry.solutionTerms.length)) ||
+      (entry.problemTerms.length > 0 && entry.solutionTerms.length > 0))
+    .sort((first, second) => Number(second.baseline) - Number(first.baseline) || Number(second.specific) - Number(first.specific) ||
+      second.score - first.score || first.vendor.localeCompare(second.vendor, 'en-GB'))
+  const groups = ['peer', 'platform'].flatMap(group => ranked.filter(offer => offer.group === group).slice(0, 4))
+  const offers = ranked.filter(offer => groups.includes(offer))
   const prices = offers.flatMap(offer => (offer.pricing.points ?? []).map((point, index) => ({
-    ...point, key: offer.id + '-' + index, vendor: offer.vendor, offer: offer.offer, group: offer.group,
+    ...point, key: offer.id + '-' + index, vendor: offer.vendor, offer: offer.offer, group: offer.group, baseline: offer.baseline,
   })))
-  const matched = offers.filter(offer => offer.score > 1)
+  const matched = offers.filter(offer => offer.baseline)
   return {
     offers, prices,
+    keywords: {
+      problem: fieldTerms(idea.problem, ranked, 'problemTerms'),
+      solution: fieldTerms(idea.solution, ranked, 'solutionTerms'),
+    },
     peerCount: offers.filter(offer => offer.group === 'peer').length,
     publishedCount: offers.filter(offer => offer.pricing.kind === 'published').length,
     matched: matched.length,
-    closest: matched.slice().sort((a, b) => b.score - a.score)[0] ?? null,
+    closest: matched[0] ?? null,
     fit: matched.length ? (fitByDomain[spec.id] ?? fitByDomain.custom) : fitByDomain.custom,
   }
 }

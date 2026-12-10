@@ -3,6 +3,7 @@ import { actMission, createMission, missionView, tickMission } from './mission-r
 import { missionWorldLayout } from './mission-world.js'
 import { attachCampusCamera } from './campus-camera.js'
 import { connectMissionField, escapeMission as safe, fieldMissionMarkup, inspectorMissionMarkup, mapMissionMarkup, missionFacilities, missionIcon as icon } from './mission-scenes.js'
+import { mountAdaptiveMission, recommendedMission, recommendationMarkup } from './adaptive-mission.js'
 
 const storagePrefix = 'ops-fabric-idea-mission-v1:'
 const clockLength = 13000
@@ -57,6 +58,7 @@ function configuredSpec(idea, data) {
 }
 
 function setup(idea, spec, existing) {
+  const recommended = recommendedMission(spec)
   const desks = {
     bti: spec.roles.bti,
     customer: spec.roles.customer,
@@ -70,24 +72,26 @@ function setup(idea, spec, existing) {
     <div data-im-preview>${modelCards(spec)}</div>
     <fieldset class="im-roles"><legend>Who will you play?</legend><div class="im-role-grid">
       ${Object.entries(desks).map(([role, desk]) => `<label class="im-role">
-        <input type="radio" name="mode" value="${role}" ${role === 'bti' ? 'checked' : ''}>
+        <input type="radio" name="mode" value="${role}" ${role === 'dual' ? 'checked' : ''}>
         <span class="im-role-icon">${icon(roleIcons[role])}</span><strong>${safe(desk.label)}</strong><span>${safe(desk.description)}</span>
       </label>`).join('')}
     </div></fieldset>
+    <div data-im-recommendation>${recommendationMarkup(spec)}</div>
+    <div class="im-buttons">
+      ${existing ? '<button class="button button--primary" type="button" data-im-command="resume">' + icon('play') + ' Resume mission</button>' : ''}
+      <button class="button ${existing ? 'button--outlined' : 'button--primary'}" type="submit" value="recommended" data-im-recommended>${icon(recommended.icon)} Play ${recommended.title}</button>
+      <button class="button button--outlined" type="submit" value="command">${icon('sliders')} ${existing ? 'New mission' : 'Start mission'}</button>
+      <button class="button button--outlined" type="submit" value="field" data-im-field-option ${recommended.id === 'field' ? 'hidden' : ''}>${icon('gamepad')} Start in 3D</button>
+    </div>
     <details class="im-controls"><summary>Refine the scenario or replay a run</summary><div class="im-control-grid">
       <label>Problem environment<select name="domain" data-im-config><option value="">Match the submitted problem</option>${selectList(spec.choices.domains)}</select></label>
       <label>Solution mechanism<select name="mechanism" data-im-config><option value="">Match the proposed solution</option>${selectList(spec.choices.mechanisms)}</select></label>
       <label>Run code <small>(optional)</small><input name="seed" maxlength="48" placeholder="Leave blank for a fresh environment"></label>
       <label>Primary area to assess<input name="focusName" data-im-config maxlength="100" placeholder="Use the suggested area"></label>
       <label>Specific success outcome<input name="success" data-im-config maxlength="300" placeholder="Use the suggested outcome"></label>
-      <label>Maximum exposure score<input name="maxExposure" data-im-config type="number" min="0" max="100" step="1" placeholder="${spec.objective.maxExposure}"></label>
+      <label>Maximum exposure score <small>(3D and mission controls)</small><input name="maxExposure" data-im-config type="number" min="0" max="100" step="1" placeholder="${spec.objective.maxExposure}"></label>
       <label>Minimum health score<input name="minHealth" data-im-config type="number" min="0" max="100" step="1" placeholder="${spec.objective.minHealth}"></label>
     </div><p>Use the same idea, scenario settings, and code to replay an environment and its event sequence.</p></details>
-    <div class="im-buttons">
-      ${existing ? '<button class="button button--primary" type="button" data-im-command="resume">' + icon('play') + ' Resume mission</button>' : ''}
-      <button class="button ${existing ? 'button--outlined' : 'button--primary'}" type="submit" value="command">${icon('play')} ${existing ? 'New mission' : 'Start mission'}</button>
-      <button class="button button--outlined" type="submit" value="field">${icon('gamepad')} Start in 3D</button>
-    </div>
   </form>`
 }
 
@@ -197,7 +201,10 @@ function endPanel(state, view) {
     ${checklist(view)}
     <div class="im-effect-result"><span class="im-kicker">Solution contribution in this run</span><h4>${safe(state.spec.intervention.label)}</h4>
     <p>${safe(debrief.measurement)} · ${safe(state.spec.exposureLabel)} ${changePoints(-impact.exposure)} · ${safe(state.spec.healthLabel)} ${changePoints(impact.health)} across affected areas.</p></div>
-    <button type="button" class="button button--primary" data-im-command="setup">${icon('play')} Play a new environment</button>
+    <div class="im-buttons">
+      ${debrief.outcome === 'lost' ? '<button type="button" class="button button--primary" data-im-command="recovery">' + icon('headset') + ' Try BTI recovery</button>' : ''}
+      <button type="button" class="button ${debrief.outcome === 'lost' ? 'button--outlined' : 'button--primary'}" data-im-command="setup">${icon('play')} Play a new environment</button>
+    </div>
   </section>`
 }
 
@@ -225,7 +232,7 @@ export function mountIdeaMission(root, idea, ideaId, paintIcons) {
   const saved = readSave(ideaId, signature)
   let state = saved?.state ?? null
   let role = saved?.role ?? 'bti'
-  let workspace = Object.hasOwn(views, saved?.workspace) ? saved.workspace : 'command'
+  let workspace = Object.hasOwn(views, saved?.workspace) || saved?.workspace === 'adaptive' ? saved.workspace : 'command'
   let target = saved?.target ?? null
   let pose = saved?.pose
   let destination = saved?.destination
@@ -234,13 +241,20 @@ export function mountIdeaMission(root, idea, ideaId, paintIcons) {
   let clock = null
   let field = null
   let camera = null
+  let challenge = null
+  let challengeSnapshot = saved?.challengeSnapshot ?? null
+  let challengeType = saved?.challengeType ?? null
+  let challengeHandoff = saved?.challengeHandoff
   let generation = 0
   let facility = null
 
   function persist() {
     if (!state) return
     try {
-      localStorage.setItem(storagePrefix + ideaId, JSON.stringify({ signature, state, role, workspace, target, pose: field?.getPose() ?? pose, destination }))
+      localStorage.setItem(storagePrefix + ideaId, JSON.stringify({
+        signature, state, role, workspace, target, pose: field?.getPose() ?? pose, destination,
+        challengeSnapshot, challengeType, challengeHandoff,
+      }))
     } catch {}
   }
 
@@ -298,6 +312,8 @@ export function mountIdeaMission(root, idea, ideaId, paintIcons) {
 
   function releaseView() {
     generation += 1
+    challenge?.()
+    challenge = null
     if (field) {
       pose = field.getPose()
       field.destroy()
@@ -309,6 +325,21 @@ export function mountIdeaMission(root, idea, ideaId, paintIcons) {
 
   function draw(focus = true) {
     releaseView()
+    if (mode === 'play' && workspace === 'adaptive') {
+      challenge = mountAdaptiveMission(root, state, {
+        type: challengeType,
+        saved: challengeSnapshot,
+        handoff: challengeHandoff,
+        paintIcons,
+        onBack: setupView,
+        onChange(snapshot, type) {
+          challengeSnapshot = snapshot
+          challengeType = type
+          persist()
+        },
+      })
+      return
+    }
     root.innerHTML = mode === 'setup' ? setup(idea, compileMission(idea), state) : shell(state, layout, workspace)
     if (mode === 'play') {
       if (workspace === 'map') camera = attachCampusCamera(root.querySelector('[data-im-map]'), root.querySelector('[data-im-plane]'))
@@ -366,6 +397,13 @@ export function mountIdeaMission(root, idea, ideaId, paintIcons) {
     update()
   }
 
+  function setupView() {
+    stopClock()
+    mode = 'setup'
+    draw()
+    persist()
+  }
+
   root.onsubmit = event => {
     if (!event.target.matches('[data-im-setup]')) return
     event.preventDefault()
@@ -376,7 +414,12 @@ export function mountIdeaMission(root, idea, ideaId, paintIcons) {
     target = null
     pose = null
     destination = null
-    begin(event.submitter?.value === 'field' ? 'field' : 'command')
+    challengeSnapshot = null
+    challengeHandoff = undefined
+    const recommended = recommendedMission(spec)
+    challengeType = recommended.id === 'field' ? null : recommended.id
+    const requested = event.submitter?.value ?? 'recommended'
+    begin(requested === 'recommended' ? (challengeType ? 'adaptive' : 'field') : requested)
   }
 
   root.onchange = event => {
@@ -387,6 +430,11 @@ export function mountIdeaMission(root, idea, ideaId, paintIcons) {
     root.querySelector('.im-hero h2').textContent = spec.label
     root.querySelector('.im-hero p').textContent = idea.title + ' · ' + spec.environment
     assign('[data-im-preview]', modelCards(spec))
+    assign('[data-im-recommendation]', recommendationMarkup(spec))
+    const recommended = recommendedMission(spec)
+    assign('[data-im-recommended]', icon(recommended.icon) + ' Play ' + recommended.title)
+    root.querySelector('[data-im-field-option]').hidden = recommended.id === 'field'
+    paintIcons(root)
   }
 
   root.onclick = event => {
@@ -441,11 +489,13 @@ export function mountIdeaMission(root, idea, ideaId, paintIcons) {
       update()
     }
     if (imCommand === 'step') advance()
-    if (imCommand === 'setup') {
-      stopClock()
-      mode = 'setup'
-      draw()
-      persist()
+    if (imCommand === 'setup') setupView()
+    if (imCommand === 'recovery') {
+      const recommended = recommendedMission(state.spec)
+      challengeType = recommended.id === 'field' ? 'routing' : recommended.id
+      challengeSnapshot = null
+      challengeHandoff = missionView(state).summary.health
+      begin('adaptive')
     }
   }
 

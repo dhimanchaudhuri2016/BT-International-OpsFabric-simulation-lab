@@ -46,79 +46,143 @@ export function formatGBP(value) {
 }
 
 function nonnegativeNumber(value) {
+  return Math.max(0, optionalNumber(value) ?? 0)
+}
+
+function optionalNumber(value) {
+  if (value == null || (typeof value === 'string' && value.trim() === '')) return null
   const number = Number(value)
-  return Number.isFinite(number) && number > 0 ? number : 0
+  return Number.isFinite(number) ? number : null
+}
+
+function monthNumber(value, fallback = 0) {
+  return Math.round(Math.max(0, optionalNumber(value) ?? fallback))
 }
 
 export function simulate(idea, scenarioKey = 'base') {
   const scenario = Object.hasOwn(scenarioPresets, scenarioKey) ? scenarioPresets[scenarioKey] : scenarioPresets.base
+  const annualSavings = nonnegativeNumber(idea.annualBenefit) * scenario.benefitMultiplier
+  const annualRevenue = nonnegativeNumber(idea.annualRevenue) * scenario.benefitMultiplier
+  const povMonths = monthNumber(idea.povMonths)
+  const enteredDiscountRate = optionalNumber(idea.discountRate)
+  const discountRate = enteredDiscountRate !== null && enteredDiscountRate >= 0 ? enteredDiscountRate : null
   const assumptions = {
     budget: nonnegativeNumber(idea.budget),
     povCapex: nonnegativeNumber(idea.povCapex),
     scaleCapex: nonnegativeNumber(idea.scaleCapex) * scenario.scaleCostMultiplier,
-    annualBenefit: nonnegativeNumber(idea.annualBenefit) * scenario.benefitMultiplier,
+    annualBenefit: annualSavings + annualRevenue,
+    annualSavings,
+    annualRevenue,
     annualOpex: nonnegativeNumber(idea.annualOpex),
-    povMonths: Math.round(nonnegativeNumber(idea.povMonths)),
+    povOpex: nonnegativeNumber(idea.povOpex),
+    implementationOpex: nonnegativeNumber(idea.implementationOpex),
+    povMonths,
     adoption: Math.min(100, Math.min(100, nonnegativeNumber(idea.adoption)) * scenario.adoptionMultiplier),
     rampMonths: Math.round(nonnegativeNumber(idea.rampMonths) * scenario.rampMultiplier),
+    povSpendMonth: monthNumber(idea.povSpendMonth),
+    scaleSpendMonth: monthNumber(idea.scaleSpendMonth, povMonths),
+    revenueCashLag: monthNumber(idea.revenueCashLag),
+    opexCashLag: monthNumber(idea.opexCashLag),
+    workingCapital: optionalNumber(idea.workingCapital) ?? 0,
+    workingCapitalMonth: monthNumber(idea.workingCapitalMonth, povMonths),
+    otherCashImpact: optionalNumber(idea.otherCashImpact) ?? 0,
+    otherCashMonth: monthNumber(idea.otherCashMonth, povMonths),
+    discountRate,
+    monthlyDiscountRate: discountRate === null ? null : Math.expm1(Math.log1p(discountRate / 100) / 12),
   }
 
   const totalCapex = assumptions.povCapex + assumptions.scaleCapex
   const budgetHeadroom = assumptions.budget - totalCapex
-  const annualBenefitAtMaturity = assumptions.annualBenefit * assumptions.adoption / 100
-  const annualNetAtMaturity = annualBenefitAtMaturity - assumptions.annualOpex
+  const targetAdoption = assumptions.adoption / 100
+  const annualBenefitAtMaturity = assumptions.annualBenefit * targetAdoption
+  const annualEbitdaAtMaturity = annualBenefitAtMaturity - assumptions.annualOpex
   const series = []
   let cumulative = 0
-  let totalBenefit = 0
+  let totalRevenue = 0
+  let totalSavings = 0
   let totalOpex = 0
+  let totalEbitda = 0
   let capexWithinHorizon = 0
+  let npv = discountRate === null ? null : 0
 
   for (let month = 0; month <= decisionRules.horizonMonths; month += 1) {
-    const monthsAfterScale = Math.max(0, month - assumptions.povMonths)
-    const rampFraction = Math.min(1, monthsAfterScale / Math.max(1, assumptions.rampMonths))
-    const benefit = annualBenefitAtMaturity / 12 * rampFraction
-    const opex = monthsAfterScale > 0 ? assumptions.annualOpex / 12 : 0
-    const pov = month === 0 ? assumptions.povCapex : 0
-    const scale = month === assumptions.povMonths ? assumptions.scaleCapex : 0
-    const capex = pov + scale
-    const cashFlow = benefit - opex - capex
+    const monthsSinceRollout = Math.max(0, month - assumptions.povMonths)
+    const rampFraction = Math.min(1, monthsSinceRollout / Math.max(1, assumptions.rampMonths))
+    const realisedShare = targetAdoption * rampFraction
+    const revenue = annualRevenue * realisedShare / 12
+    const savings = annualSavings * realisedShare / 12
+    const benefit = revenue + savings
+    const recurringOpex = monthsSinceRollout > 0 ? assumptions.annualOpex / 12 : 0
+    const povOpex = month === assumptions.povSpendMonth ? assumptions.povOpex : 0
+    const implementationOpex = month === assumptions.scaleSpendMonth ? assumptions.implementationOpex : 0
+    const opex = recurringOpex + povOpex + implementationOpex
+    const ebitda = benefit - opex
+    const povCapex = month === assumptions.povSpendMonth ? assumptions.povCapex : 0
+    const scaleCapex = month === assumptions.scaleSpendMonth ? assumptions.scaleCapex : 0
+    const capex = povCapex + scaleCapex
+
+    const cashReceipts = assumptions.revenueCashLag > 0
+      ? series[month - assumptions.revenueCashLag]?.revenue ?? 0
+      : revenue
+    const cashSavings = savings
+    const cashOpex = assumptions.opexCashLag > 0
+      ? series[month - assumptions.opexCashLag]?.opex ?? 0
+      : opex
+    const workingCapital = month === assumptions.workingCapitalMonth ? assumptions.workingCapital : 0
+    const otherCashImpact = month === assumptions.otherCashMonth ? assumptions.otherCashImpact : 0
+    const cashFlow = cashReceipts + cashSavings - cashOpex - capex - workingCapital + otherCashImpact
+    const discountedCashFlow = assumptions.monthlyDiscountRate === null
+      ? null
+      : cashFlow / (1 + assumptions.monthlyDiscountRate) ** month
 
     cumulative += cashFlow
-    totalBenefit += benefit
+    totalRevenue += revenue
+    totalSavings += savings
     totalOpex += opex
+    totalEbitda += ebitda
     capexWithinHorizon += capex
-    series.push({ month, cashFlow, cumulative, benefit, opex, capex })
+    if (discountedCashFlow !== null) npv += discountedCashFlow
+    series.push({
+      month, rampFraction, revenue, savings, benefit, grossBenefit: benefit,
+      povOpex, implementationOpex, recurringOpex, opex, ebitda,
+      povCapex, scaleCapex, capex, cashReceipts, cashSavings, cashOpex,
+      workingCapital, otherCashImpact, cashFlow, cumulative, discountedCashFlow,
+    })
   }
 
   const lastDeficit = series.findLastIndex(point => point.cumulative < -cashTolerance)
-  const paybackPoint = lastDeficit >= 0
-    ? series[lastDeficit + 1]
-    : series.find(point => point.cumulative > cashTolerance)
-  const paybackMonth = paybackPoint?.month ?? null
+  const hasCashActivity = series.some(point => point.cashReceipts || point.cashSavings || point.cashOpex ||
+    point.capex || point.workingCapital || point.otherCashImpact)
+  const paybackMonth = hasCashActivity ? series[lastDeficit + 1]?.month ?? null : null
+  const meetsPaybackHurdle = paybackMonth !== null && paybackMonth <= decisionRules.proceedPaybackMonths
   const netCashFlow = cumulative
+  const totalBenefit = totalRevenue + totalSavings
   const totalCosts = capexWithinHorizon + totalOpex
-  const roi = totalCosts > 0 ? netCashFlow / totalCosts * 100 : null
-  const verdict = getVerdict({ budgetHeadroom, paybackMonth, annualNetAtMaturity })
+  const roi = totalCosts > 0 ? (totalBenefit - totalCosts) / totalCosts * 100 : null
+  const verdict = getVerdict({ budgetHeadroom, paybackMonth, meetsPaybackHurdle, annualEbitdaAtMaturity })
 
   return {
-    assumptions, totalCapex, budgetHeadroom, paybackMonth, netCashFlow, roi,
-    annualNetAtMaturity, annualBenefitAtMaturity, totalBenefit, totalOpex, capexWithinHorizon, totalCosts, series, verdict,
+    assumptions, totalCapex, budgetHeadroom, paybackMonth, meetsPaybackHurdle, netCashFlow, roi, npv,
+    annualNetAtMaturity: annualEbitdaAtMaturity, annualEbitdaAtMaturity, annualBenefitAtMaturity,
+    totalRevenue, totalSavings, totalBenefit, totalOpex, totalEbitda, capexWithinHorizon, totalCosts, series, verdict,
   }
 }
 
-function getVerdict({ budgetHeadroom, paybackMonth, annualNetAtMaturity }) {
+function getVerdict({ budgetHeadroom, paybackMonth, meetsPaybackHurdle, annualEbitdaAtMaturity }) {
   const withinBudget = budgetHeadroom >= -cashTolerance
+  const hurdleMonths = decisionRules.proceedPaybackMonths
+  const paybackReason = paybackMonth === null
+    ? `Sustained payback falls beyond the ${decisionRules.horizonMonths}-month forecast.`
+    : `Sustained payback in month ${paybackMonth} ${meetsPaybackHurdle ? 'meets' : 'exceeds'} the ${hurdleMonths}-month hurdle.`
   const reasons = [
     withinBudget
       ? `Projected capex fits the budget with ${formatGBP(Math.max(0, budgetHeadroom))} available.`
       : `Projected capex exceeds the budget by ${formatGBP(-budgetHeadroom)}.`,
-    paybackMonth === null
-      ? 'The model does not reach payback within 36 months.'
-      : `The model reaches payback in month ${paybackMonth}.`,
-    `Annual net benefit at modelled adoption is ${formatGBP(annualNetAtMaturity)}.`,
+    paybackReason,
+    `Annual EBITDA impact at full ramp is ${formatGBP(annualEbitdaAtMaturity)}.`,
   ]
 
-  if (!withinBudget || paybackMonth === null || annualNetAtMaturity <= cashTolerance) {
+  if (!withinBudget || paybackMonth === null || annualEbitdaAtMaturity <= cashTolerance) {
     return {
       label: 'Rework investment case',
       tone: 'negative',
@@ -127,7 +191,7 @@ function getVerdict({ budgetHeadroom, paybackMonth, annualNetAtMaturity }) {
     }
   }
 
-  if (paybackMonth > decisionRules.proceedPaybackMonths) {
+  if (!meetsPaybackHurdle) {
     return {
       label: 'Review assumptions',
       tone: 'caution',
@@ -139,7 +203,7 @@ function getVerdict({ budgetHeadroom, paybackMonth, annualNetAtMaturity }) {
   return {
     label: 'Proceed to PoV',
     tone: 'positive',
-    summary: 'Use the PoV to validate savings, adoption and operating costs before approving scale.',
+    summary: 'Use the PoV to validate benefits, adoption and operating costs before approving scale.',
     reasons,
   }
 }

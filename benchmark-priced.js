@@ -17,7 +17,7 @@ export const pricedEvidence = [
     offer: 'Microsoft Entra ID',
     group: 'platform',
     categories: ['Cybersecurity'],
-    keywords: ['identity', 'iam', 'account takeover', 'stolen credentials', 'passkey', 'passkeys', 'mfa', 'authentication', 'conditional access', 'sign-in', 'sign-ins', 'privileged access'],
+    keywords: ['identity', 'iam', 'account takeover', 'stolen credentials', 'passkey', 'passkeys', 'mfa', 'multi-factor authentication', 'authentication', 'conditional access', 'sign-in', 'sign-ins', 'privileged access'],
     coverage: ['Phishing-resistant authentication', 'Conditional Access', 'Risk-based access controls in P2'],
     summary: 'Microsoft lists phishing-resistant authentication and Conditional Access in Entra ID P1. Its P2 plan adds adaptive risk detection and privileged access capabilities.',
     marketInsight: 'The published per-user rate sets a software reference for identity controls. Buyers may already have P1 or P2 in an eligible Microsoft 365 subscription, which changes the incremental cost of adopting the control.',

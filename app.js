@@ -1,8 +1,9 @@
-import { categories, sampleIdea, scenarioPresets, simulate, formatGBP } from './model.js'
+import { categories, sampleIdea, scenarioPresets, decisionRules, simulate, formatGBP } from './model.js'
 import { createCashChart, chartCss } from './chart.js'
 import { mountIdeaMission } from './idea-mission.js'
 import { renderFinancialAudit, downloadFinancialAudit } from './financial-audit.js'
 import { mountCompetitorBenchmark } from './benchmark-view.js'
+import { renderScaleMobilisation } from './scale-mobilisation.js'
 
 const icons = {
   grid: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.1"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.1"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.1"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.1"/>',
@@ -128,11 +129,12 @@ function showPage(view, focus = true) {
 
 function setForm(idea) {
   form.reset()
+  for (const disclosure of form.querySelectorAll('details')) disclosure.open = false
   for (const name of ['title', 'problem', 'solution']) form.elements[name].setCustomValidity('')
   if (idea) {
     for (const [key, value] of Object.entries(idea)) {
       const field = form.elements.namedItem(key)
-      if (field) field.value = value
+      if (field) field.value = value ?? ''
     }
   }
   updateAdvancedLabel()
@@ -151,11 +153,16 @@ function updateFormTitle() {
 }
 
 function updateAdvancedLabel() {
-  const { adoption, rampMonths } = form.elements
-  document.querySelector('#advanced-values').textContent = adoption.value + '% adoption · ' + rampMonths.value + '-month ramp'
+  const { adoption, rampMonths, povMonths } = form.elements
+  document.querySelector('#advanced-values').textContent = `${povMonths.value || '0'}-month PoV · ${adoption.value || '0'}% adoption · ${rampMonths.value || '0'}-month ramp`
 }
 
-const moneyFields = ['budget', 'povCapex', 'scaleCapex', 'annualBenefit', 'annualOpex', 'povMonths', 'adoption', 'rampMonths']
+const numericFields = [
+  'budget', 'povCapex', 'scaleCapex', 'annualBenefit', 'annualRevenue', 'annualOpex',
+  'povMonths', 'adoption', 'rampMonths', 'discountRate', 'povOpex', 'implementationOpex',
+  'povSpendMonth', 'scaleSpendMonth', 'revenueCashLag', 'opexCashLag',
+  'workingCapital', 'workingCapitalMonth', 'otherCashImpact', 'otherCashMonth',
+]
 const textFields = ['title', 'category', 'problem', 'solution']
 for (const group of categories) form.elements.category.add(new Option(group, group))
 for (const input of ['title', 'problem', 'solution'].map(key => form.elements[key])) {
@@ -163,8 +170,11 @@ for (const input of ['title', 'problem', 'solution'].map(key => form.elements[ke
 }
 form.addEventListener('input', updateAdvancedLabel)
 form.addEventListener('invalid', event => {
-  const collapsed = event.target.closest('details:not([open])')
-  if (collapsed) collapsed.open = true
+  let disclosure = event.target.closest('details')
+  while (disclosure) {
+    disclosure.open = true
+    disclosure = disclosure.parentElement.closest('details')
+  }
 }, true)
 
 function loadExample(idea) {
@@ -202,12 +212,16 @@ form.addEventListener('submit', event => {
     }
     idea[key] = value
   }
-  for (const key of moneyFields) idea[key] = form.elements[key].valueAsNumber
+  for (const key of numericFields) {
+    const value = form.elements[key].valueAsNumber
+    if (Number.isFinite(value)) idea[key] = value
+  }
+  const revising = editingId !== null && current?.id === editingId
   const id = editingId ?? (globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random().toString(36).slice(2))
-  current = { id, idea, updated: new Date().toISOString(), scenario: 'base' }
+  current = { id, idea, updated: new Date().toISOString(), scenario: revising ? current.scenario : 'base' }
   document.querySelector('#toast').hidden = true
   saveCurrent()
-  activeTab = 'overview'
+  if (!revising) activeTab = 'overview'
   showPage('report')
 })
 
@@ -235,8 +249,8 @@ function renderOverview(idea, result, scenario) {
   return `
     <div class="report-grid">
       ${metric('Projected capex', formatGBP(result.totalCapex), 'PoV and scale combined', 'wallet')}
-      ${metric('Payback period', result.paybackMonth === null ? 'Beyond 36 mo.' : payback(result), 'From start of PoV', 'clock')}
-      ${metric('3-year net cash flow', formatGBP(result.netCashFlow), 'After capex and operating costs', 'chart', result.netCashFlow < 0)}
+      ${metric('Payback period', result.paybackMonth === null ? 'Beyond 36 mo.' : payback(result), `${result.meetsPaybackHurdle ? 'Meets' : 'Outside'} the ${decisionRules.proceedPaybackMonths}-month hurdle`, 'clock')}
+      ${metric('3-year net cash flow', formatGBP(result.netCashFlow), 'After all modelled cash movements', 'chart', result.netCashFlow < 0)}
       ${metric('3-year ROI', roi(result), 'Return on projected total cost', 'layers', result.roi < 0)}
     </div>
     <article class="card verdict verdict--${verdict.tone}">
@@ -247,6 +261,7 @@ function renderOverview(idea, result, scenario) {
         <ul>${verdict.reasons.map(reason => '<li>' + reason + '</li>').join('')}</ul>
       </div>
     </article>
+    ${renderScaleMobilisation(idea, result)}
     <div class="report-columns">
       <article class="card detail-card">
         <div class="section-title"><div><h2>Investment breakdown</h2><p class="section-copy">${scenarioPresets[scenario].label} · 36-month projection</p></div><span class="soft-label">GBP</span></div>
@@ -255,7 +270,7 @@ function renderOverview(idea, result, scenario) {
           ${detailRow('PoV capex', formatGBP(capex.povCapex))}
           ${detailRow('Scale capex', formatGBP(capex.scaleCapex))}
           ${detailRow('Budget position', budgetNote)}
-          ${detailRow('Annual net benefit at target adoption', formatGBP(result.annualNetAtMaturity))}
+          ${detailRow('Annual EBITDA impact at full ramp', formatGBP(result.annualEbitdaAtMaturity))}
         </dl>
       </article>
       <article class="card detail-card proposal-block">
@@ -281,10 +296,10 @@ function renderScenarios(idea, results, selected) {
       <p class="section-copy">Changes update all three scenarios and the investment verdict.</p>
       <form class="assumption-form" id="adjust-form">
         <div class="fields">
-          <label>Adoption (%) <input name="adoption" type="number" min="0" max="100" step="1" value="${idea.adoption}" required></label>
-          <label>Ramp (months) <input name="rampMonths" type="number" min="0" max="36" step="1" value="${idea.rampMonths}" required></label>
-          <label>Annual benefit (£) <input name="annualBenefit" type="number" min="0" max="1000000000000" step="0.01" value="${idea.annualBenefit}" required></label>
-          <label>Annual opex (£) <input name="annualOpex" type="number" min="0" max="1000000000000" step="0.01" value="${idea.annualOpex}" required></label>
+          <label>Adoption (%) <input name="adoption" type="number" min="0" max="100" step="1" value="${escapeText(idea.adoption ?? 85)}" required></label>
+          <label>Ramp (months) <input name="rampMonths" type="number" min="0" max="36" step="1" value="${escapeText(idea.rampMonths ?? 6)}" required></label>
+          <label>Annual savings (£) <input name="annualBenefit" type="number" min="0" max="1000000000000" step="0.01" value="${escapeText(idea.annualBenefit ?? 0)}" required></label>
+          <label>Annual operating cost (£) <input name="annualOpex" type="number" min="0" max="1000000000000" step="0.01" value="${escapeText(idea.annualOpex ?? 0)}" required></label>
         </div>
         <button class="button button--primary" type="submit"><span data-icon="play"></span> Rerun</button>
       </form>
@@ -356,6 +371,19 @@ function selectTab(tab) {
   document.querySelector('#tab-' + tab).focus({ preventScroll: true })
 }
 
+function editIdea(focusDiscountRate) {
+  editingId = current.id
+  setForm(current.idea)
+  updateFormTitle()
+  showPage('home')
+  if (focusDiscountRate) {
+    document.querySelector('#finance-inputs').open = true
+    form.elements.discountRate.focus()
+    return
+  }
+  document.querySelector('#intake-title').focus()
+}
+
 function renderIdeas() {
   const root = document.querySelector('#idea-list')
   const saved = getSaved()
@@ -393,13 +421,7 @@ document.addEventListener('click', event => {
     renderReport()
     document.querySelector('[data-scenario="' + scenario + '"]').focus({ preventScroll: true })
   }
-  if (target.hasAttribute('data-edit')) {
-    editingId = current.id
-    setForm(current.idea)
-    updateFormTitle()
-    showPage('home')
-    document.querySelector('#intake-title').focus()
-  }
+  if (target.hasAttribute('data-edit') || target.hasAttribute('data-edit-finance')) editIdea(target.hasAttribute('data-edit-finance'))
   if (target.hasAttribute('data-print')) window.print()
   if (target.hasAttribute('data-financial-download')) {
     const key = current.scenario
@@ -427,11 +449,11 @@ document.querySelector('#method-scenarios tbody').innerHTML = orderedScenarios.m
 }).join('')
 paintIcons(document)
 
-// Allow direct navigation from the executive portfolio dashboard.
 const dashboardParams = new URLSearchParams(window.location.search)
 const dashboardIdeaId = dashboardParams.get('idea')
 if (dashboardIdeaId) {
-  const dashboardIdea = getSaved().find(entry => entry.id === dashboardIdeaId)
-  if (dashboardIdea) { current = dashboardIdea; activeTab = 'overview'; showPage('report', false) }
-  else showPage('ideas', false)
-} else if (dashboardParams.get('view') === 'ideas') showPage('ideas', false)
+  current = getSaved().find(entry => entry.id === dashboardIdeaId) ?? null
+  showPage(current ? 'report' : 'ideas', false)
+} else if (dashboardParams.get('view') === 'ideas') {
+  showPage('ideas', false)
+}
