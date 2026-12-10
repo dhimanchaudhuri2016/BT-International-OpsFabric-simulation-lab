@@ -79,7 +79,7 @@
                 <div class="fields">
                   <label>PoV duration <span class="unit-input has-suffix"><input type="number" name="povMonths" value="3" min="0" max="35" step="1" required><span aria-hidden="true">months</span></span></label>
                   <label>Target adoption <span class="unit-input has-suffix"><input type="number" name="adoption" value="85" min="0" max="100" step="1" required><span aria-hidden="true">%</span></span></label>
-                  <label>Rollout ramp <span class="unit-input has-suffix"><input type="number" name="rampMonths" value="6" min="0" max="36" step="1" required><span aria-hidden="true">months</span></span><span class="field-hint">Use 0 for full benefit from the first month after PoV.</span></label>
+                  <label>Rollout ramp <span class="unit-input has-suffix"><input type="number" name="rampMonths" value="6" min="0" max="36" step="1" required><span aria-hidden="true">months</span></span><span class="field-hint">Use 0 for full benefit from the first operating month.</span></label>
                   <label>Annual NPV discount rate <span class="unit-input has-suffix"><input type="number" name="discountRate" min="0" max="1000" step="0.01" aria-describedby="npv-hint"><span aria-hidden="true">%</span></span><span class="field-hint" id="npv-hint">Enter the rate agreed with BT Finance to calculate NPV.</span></label>
                   <label>One-off PoV operating cost <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="povOpex" placeholder="0" min="0" max="1000000000000" step="0.01"></span></label>
                   <label>One-off implementation operating cost <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="implementationOpex" placeholder="0" min="0" max="1000000000000" step="0.01"></span></label>
@@ -87,14 +87,33 @@
                 <details class="advanced advanced-disclosure timing-inputs">
                   <summary><span data-icon="clock"></span> Spending and cash timing <span class="chevron" data-icon="chevron"></span></summary>
                   <div class="fields">
+                    <label>First operating month of rollout <input type="number" name="rolloutStartMonth" min="1" max="36" step="1" placeholder="After PoV"><span class="field-hint">Benefits start in the first month after PoV unless you set a different month.</span></label>
+                    <label>First month of recurring operating costs <input type="number" name="recurringOpexStartMonth" min="1" max="36" step="1" placeholder="First operating month"><span class="field-hint">Defaults to the first operating month of rollout.</span></label>
                     <label>PoV capex and expense month <input type="number" name="povSpendMonth" min="0" max="36" step="1" placeholder="0"><span class="field-hint">Defaults to project start (month 0).</span></label>
                     <label>Rollout capex and expense month <input type="number" name="scaleSpendMonth" min="0" max="36" step="1" placeholder="End of PoV"><span class="field-hint">Defaults to the end of PoV.</span></label>
                     <label>Revenue collection delay <span class="unit-input has-suffix"><input type="number" name="revenueCashLag" placeholder="0" min="0" max="36" step="1"><span aria-hidden="true">months</span></span></label>
                     <label>Operating cost payment delay <span class="unit-input has-suffix"><input type="number" name="opexCashLag" placeholder="0" min="0" max="36" step="1"><span aria-hidden="true">months</span></span></label>
-                    <label>Working capital movement <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="workingCapital" placeholder="0" min="-1000000000000" max="1000000000000" step="0.01"></span><span class="field-hint">Positive for cash tied up. Negative for cash released.</span></label>
+                    <label>Working capital movement <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="workingCapital" placeholder="0" min="-1000000000000" max="1000000000000" step="0.01"></span><span class="field-hint">Positive for cash tied up. Negative for cash released. Exclude movements already captured in cash delays.</span></label>
                     <label>Working capital month <input type="number" name="workingCapitalMonth" min="0" max="36" step="1" placeholder="End of PoV"></label>
                     <label>Other cash movement <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="otherCashImpact" placeholder="0" min="-1000000000000" max="1000000000000" step="0.01"></span><span class="field-hint">Positive for a receipt. Negative for a payment.</span></label>
                     <label>Other cash movement month <input type="number" name="otherCashMonth" min="0" max="36" step="1" placeholder="End of PoV"></label>
+                  </div>
+                </details>
+                <details class="advanced advanced-disclosure timing-inputs" id="finance-schedule">
+                  <summary><span data-icon="wallet"></span> Additional dated costs and cash movements <span class="advanced-values" data-schedule-count></span><span class="chevron" data-icon="chevron"></span></summary>
+                  <div class="schedule-body">
+                    <p class="field-hint">Use separate entries for instalments, costs incurred in different months, and extra cash movements. These amounts are added to the fields above. Use month 0 for project start.</p>
+                    <div data-schedule-rows></div>
+                    <button type="button" class="button button--outlined" data-schedule-add><span data-icon="plus"></span> Add a dated entry</button>
+                    <template id="finance-schedule-row">
+                      <div class="fields schedule-row">
+                        <label>Type <select data-schedule-type required></select></label>
+                        <label>Month <input type="number" data-schedule-month min="0" max="36" step="1" required></label>
+                        <label>Amount (£) <input type="number" data-schedule-amount min="0" max="1000000000000" step="0.01" required></label>
+                        <button type="button" class="button icon-button" data-schedule-remove aria-label="Remove dated entry"><span data-icon="close"></span></button>
+                      </div>
+                    </template>
+                    <p class="field-hint">For working capital, enter a positive amount for cash tied up or a negative amount for cash released. For other cash, enter receipts as positive and payments as negative.</p>
                   </div>
                 </details>
               </details>
@@ -139,7 +158,8 @@
     <div class="dialog-heading"><div class="heading-title"><span class="icon-tile icon-tile--large" data-icon="sliders"></span><h2 id="method-title">Methodology</h2></div><form method="dialog"><button class="button icon-button" aria-label="Close methodology"><span data-icon="close"></span></button></form></div>
     <div class="dialog-body">
       <h3>Cash flow and payback</h3>
-      <p>The forecast starts at month 0 and runs through month 36. Monthly savings and incremental revenue ramp to target adoption after PoV. The model schedules one-off expenses, capex, cash delays and working capital from your assumptions.</p>
+      <p>Month 0 records amounts at project start. Months 1–36 record the first three years of operation and investment. Enter annual revenue and savings at 100% adoption. The model applies your target adoption and rollout ramp once. A zero-month ramp delivers full target benefit in the first operating month.</p>
+      <p>Set when rollout and recurring costs begin, and use dated entries for additional operating costs, capex instalments and cash movements. The model recognises expenses when incurred and separately applies cash payment and receipt delays.</p>
       <p>Payback is the first month cumulative cash reaches zero or above and stays there through month 36. Three-year ROI uses recognised benefits less operating costs and capex, divided by those costs. NPV discounts forecast cash flows using the annual rate you enter. Open Financials for the full ledger, formulas and glossary.</p>
       <h3>Scenario changes</h3>
       <div class="table-scroll"><table id="method-scenarios"><caption>Multipliers applied to your base inputs</caption><thead><tr><th scope="col">Scenario</th><th scope="col">Adoption</th><th scope="col">Benefit</th><th scope="col">Scale capex</th><th scope="col">Ramp</th></tr></thead><tbody></tbody></table></div>

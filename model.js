@@ -34,7 +34,18 @@ export const decisionRules = {
   proceedPaybackMonths: 24,
 }
 
+export const financeScheduleTypes = {
+  povCapex: 'PoV CAPEX',
+  scaleCapex: 'Rollout CAPEX',
+  povOpex: 'PoV operating expense',
+  implementationOpex: 'Implementation operating expense',
+  otherOpex: 'Additional operating expense',
+  workingCapital: 'Working capital movement',
+  otherCashImpact: 'Other cash movement',
+}
+
 const cashTolerance = 0.000001
+const halfPenny = 0.005
 const poundFormat = new Intl.NumberFormat('en-GB', {
   style: 'currency',
   currency: 'GBP',
@@ -50,7 +61,7 @@ function nonnegativeNumber(value) {
 }
 
 function optionalNumber(value) {
-  if (value == null || (typeof value === 'string' && value.trim() === '')) return null
+  if (typeof value !== 'number' && (typeof value !== 'string' || value.trim() === '')) return null
   const number = Number(value)
   return Number.isFinite(number) ? number : null
 }
@@ -59,13 +70,46 @@ function monthNumber(value, fallback = 0) {
   return Math.round(Math.max(0, optionalNumber(value) ?? fallback))
 }
 
+export function normalizeFinanceSchedule(entries) {
+  if (!Array.isArray(entries)) return []
+
+  const schedule = []
+  for (const entry of entries) {
+    const type = entry?.type
+    if (typeof type !== 'string' || !Object.hasOwn(financeScheduleTypes, type)) continue
+    const month = optionalNumber(entry.month)
+    const amount = optionalNumber(entry.amount)
+    if (!Number.isInteger(month) || month < 0 || month > decisionRules.horizonMonths || amount === null) continue
+    if (amount < 0 && type !== 'workingCapital' && type !== 'otherCashImpact') continue
+    schedule.push({ month, type, amount })
+  }
+  return schedule
+}
+
+export function sustainedPaybackMonth(series) {
+  if (!series.some(point => point.hasCashActivity)) return null
+
+  // Cash amounts are measured to the nearest penny. Ignore floating-point residue below that precision.
+  const lastDeficit = series.findLastIndex(point => point.cumulative <= -halfPenny)
+  return series[lastDeficit + 1]?.month ?? null
+}
+
+export function calculateRoi(totalBenefit, totalCosts) {
+  return totalCosts > 0 ? 100 * (totalBenefit - totalCosts) / totalCosts : null
+}
+
 export function simulate(idea, scenarioKey = 'base') {
   const scenario = Object.hasOwn(scenarioPresets, scenarioKey) ? scenarioPresets[scenarioKey] : scenarioPresets.base
   const annualSavings = nonnegativeNumber(idea.annualBenefit) * scenario.benefitMultiplier
   const annualRevenue = nonnegativeNumber(idea.annualRevenue) * scenario.benefitMultiplier
   const povMonths = monthNumber(idea.povMonths)
+  const rolloutStartMonth = Math.max(1, monthNumber(idea.rolloutStartMonth, povMonths + 1))
+  const recurringOpexStartMonth = Math.max(1, monthNumber(idea.recurringOpexStartMonth, rolloutStartMonth))
   const enteredDiscountRate = optionalNumber(idea.discountRate)
   const discountRate = enteredDiscountRate !== null && enteredDiscountRate >= 0 ? enteredDiscountRate : null
+  const financeSchedule = normalizeFinanceSchedule(idea.financeSchedule).map(entry => entry.type === 'scaleCapex'
+    ? { ...entry, amount: entry.amount * scenario.scaleCostMultiplier }
+    : entry)
   const assumptions = {
     budget: nonnegativeNumber(idea.budget),
     povCapex: nonnegativeNumber(idea.povCapex),
@@ -77,6 +121,8 @@ export function simulate(idea, scenarioKey = 'base') {
     povOpex: nonnegativeNumber(idea.povOpex),
     implementationOpex: nonnegativeNumber(idea.implementationOpex),
     povMonths,
+    rolloutStartMonth,
+    recurringOpexStartMonth,
     adoption: Math.min(100, Math.min(100, nonnegativeNumber(idea.adoption)) * scenario.adoptionMultiplier),
     rampMonths: Math.round(nonnegativeNumber(idea.rampMonths) * scenario.rampMultiplier),
     povSpendMonth: monthNumber(idea.povSpendMonth),
@@ -89,15 +135,28 @@ export function simulate(idea, scenarioKey = 'base') {
     otherCashMonth: monthNumber(idea.otherCashMonth, povMonths),
     discountRate,
     monthlyDiscountRate: discountRate === null ? null : Math.expm1(Math.log1p(discountRate / 100) / 12),
+    financeSchedule,
   }
 
-  const totalCapex = assumptions.povCapex + assumptions.scaleCapex
+  let totalPovCapex = assumptions.povCapex
+  let totalScaleCapex = assumptions.scaleCapex
+  const scheduleByMonth = Array.from({ length: decisionRules.horizonMonths + 1 }, () => ({}))
+  for (const { month, type, amount } of financeSchedule) {
+    const entries = scheduleByMonth[month]
+    entries[type] = (entries[type] ?? 0) + amount
+    if (type === 'povCapex') totalPovCapex += amount
+    if (type === 'scaleCapex') totalScaleCapex += amount
+  }
+
+  const totalCapex = totalPovCapex + totalScaleCapex
   const budgetHeadroom = assumptions.budget - totalCapex
+  const withinCapexBudget = budgetHeadroom > -halfPenny
   const targetAdoption = assumptions.adoption / 100
   const annualBenefitAtMaturity = assumptions.annualBenefit * targetAdoption
   const annualEbitdaAtMaturity = annualBenefitAtMaturity - assumptions.annualOpex
   const series = []
   let cumulative = 0
+  let cumulativeRounding = 0
   let totalRevenue = 0
   let totalSavings = 0
   let totalOpex = 0
@@ -106,19 +165,23 @@ export function simulate(idea, scenarioKey = 'base') {
   let npv = discountRate === null ? null : 0
 
   for (let month = 0; month <= decisionRules.horizonMonths; month += 1) {
-    const monthsSinceRollout = Math.max(0, month - assumptions.povMonths)
-    const rampFraction = Math.min(1, monthsSinceRollout / Math.max(1, assumptions.rampMonths))
+    const scheduled = scheduleByMonth[month]
+    const monthsSinceRollout = Math.max(0, month - rolloutStartMonth + 1)
+    const rampFraction = assumptions.rampMonths === 0
+      ? Number(monthsSinceRollout > 0)
+      : Math.min(1, monthsSinceRollout / assumptions.rampMonths)
     const realisedShare = targetAdoption * rampFraction
     const revenue = annualRevenue * realisedShare / 12
     const savings = annualSavings * realisedShare / 12
     const benefit = revenue + savings
-    const recurringOpex = monthsSinceRollout > 0 ? assumptions.annualOpex / 12 : 0
-    const povOpex = month === assumptions.povSpendMonth ? assumptions.povOpex : 0
-    const implementationOpex = month === assumptions.scaleSpendMonth ? assumptions.implementationOpex : 0
-    const opex = recurringOpex + povOpex + implementationOpex
+    const recurringOpex = month >= recurringOpexStartMonth ? assumptions.annualOpex / 12 : 0
+    const povOpex = (month === assumptions.povSpendMonth ? assumptions.povOpex : 0) + (scheduled.povOpex ?? 0)
+    const implementationOpex = (month === assumptions.scaleSpendMonth ? assumptions.implementationOpex : 0) + (scheduled.implementationOpex ?? 0)
+    const otherOpex = scheduled.otherOpex ?? 0
+    const opex = recurringOpex + povOpex + implementationOpex + otherOpex
     const ebitda = benefit - opex
-    const povCapex = month === assumptions.povSpendMonth ? assumptions.povCapex : 0
-    const scaleCapex = month === assumptions.scaleSpendMonth ? assumptions.scaleCapex : 0
+    const povCapex = (month === assumptions.povSpendMonth ? assumptions.povCapex : 0) + (scheduled.povCapex ?? 0)
+    const scaleCapex = (month === assumptions.scaleSpendMonth ? assumptions.scaleCapex : 0) + (scheduled.scaleCapex ?? 0)
     const capex = povCapex + scaleCapex
 
     const cashReceipts = assumptions.revenueCashLag > 0
@@ -128,14 +191,17 @@ export function simulate(idea, scenarioKey = 'base') {
     const cashOpex = assumptions.opexCashLag > 0
       ? series[month - assumptions.opexCashLag]?.opex ?? 0
       : opex
-    const workingCapital = month === assumptions.workingCapitalMonth ? assumptions.workingCapital : 0
-    const otherCashImpact = month === assumptions.otherCashMonth ? assumptions.otherCashImpact : 0
+    const workingCapital = (month === assumptions.workingCapitalMonth ? assumptions.workingCapital : 0) + (scheduled.workingCapital ?? 0)
+    const otherCashImpact = (month === assumptions.otherCashMonth ? assumptions.otherCashImpact : 0) + (scheduled.otherCashImpact ?? 0)
     const cashFlow = cashReceipts + cashSavings - cashOpex - capex - workingCapital + otherCashImpact
     const discountedCashFlow = assumptions.monthlyDiscountRate === null
       ? null
       : cashFlow / (1 + assumptions.monthlyDiscountRate) ** month
 
-    cumulative += cashFlow
+    const compensatedCashFlow = cashFlow - cumulativeRounding
+    const nextCumulative = cumulative + compensatedCashFlow
+    cumulativeRounding = (nextCumulative - cumulative) - compensatedCashFlow
+    cumulative = nextCumulative
     totalRevenue += revenue
     totalSavings += savings
     totalOpex += opex
@@ -144,45 +210,44 @@ export function simulate(idea, scenarioKey = 'base') {
     if (discountedCashFlow !== null) npv += discountedCashFlow
     series.push({
       month, rampFraction, revenue, savings, benefit, grossBenefit: benefit,
-      povOpex, implementationOpex, recurringOpex, opex, ebitda,
+      povOpex, implementationOpex, otherOpex, recurringOpex, opex, ebitda,
       povCapex, scaleCapex, capex, cashReceipts, cashSavings, cashOpex,
       workingCapital, otherCashImpact, cashFlow, cumulative, discountedCashFlow,
+      hasCashActivity: Boolean(cashReceipts || cashSavings || cashOpex || capex || workingCapital || otherCashImpact),
     })
   }
 
-  const lastDeficit = series.findLastIndex(point => point.cumulative < -cashTolerance)
-  const hasCashActivity = series.some(point => point.cashReceipts || point.cashSavings || point.cashOpex ||
-    point.capex || point.workingCapital || point.otherCashImpact)
-  const paybackMonth = hasCashActivity ? series[lastDeficit + 1]?.month ?? null : null
+  const paybackMonth = sustainedPaybackMonth(series)
   const meetsPaybackHurdle = paybackMonth !== null && paybackMonth <= decisionRules.proceedPaybackMonths
   const netCashFlow = cumulative
+  if (discountRate === 0) npv = netCashFlow
   const totalBenefit = totalRevenue + totalSavings
   const totalCosts = capexWithinHorizon + totalOpex
-  const roi = totalCosts > 0 ? (totalBenefit - totalCosts) / totalCosts * 100 : null
-  const verdict = getVerdict({ budgetHeadroom, paybackMonth, meetsPaybackHurdle, annualEbitdaAtMaturity })
+  const roi = calculateRoi(totalBenefit, totalCosts)
+  const verdict = getVerdict({ budgetHeadroom, withinCapexBudget, paybackMonth, meetsPaybackHurdle, annualEbitdaAtMaturity })
 
   return {
-    assumptions, totalCapex, budgetHeadroom, paybackMonth, meetsPaybackHurdle, netCashFlow, roi, npv,
+    assumptions, totalCapex, totalPovCapex, totalScaleCapex, budgetHeadroom, withinCapexBudget,
+    paybackMonth, meetsPaybackHurdle, netCashFlow, roi, npv,
     annualNetAtMaturity: annualEbitdaAtMaturity, annualEbitdaAtMaturity, annualBenefitAtMaturity,
     totalRevenue, totalSavings, totalBenefit, totalOpex, totalEbitda, capexWithinHorizon, totalCosts, series, verdict,
   }
 }
 
-function getVerdict({ budgetHeadroom, paybackMonth, meetsPaybackHurdle, annualEbitdaAtMaturity }) {
-  const withinBudget = budgetHeadroom >= -cashTolerance
+function getVerdict({ budgetHeadroom, withinCapexBudget, paybackMonth, meetsPaybackHurdle, annualEbitdaAtMaturity }) {
   const hurdleMonths = decisionRules.proceedPaybackMonths
   const paybackReason = paybackMonth === null
     ? `Sustained payback falls beyond the ${decisionRules.horizonMonths}-month forecast.`
     : `Sustained payback in month ${paybackMonth} ${meetsPaybackHurdle ? 'meets' : 'exceeds'} the ${hurdleMonths}-month hurdle.`
   const reasons = [
-    withinBudget
+    withinCapexBudget
       ? `Projected capex fits the budget with ${formatGBP(Math.max(0, budgetHeadroom))} available.`
       : `Projected capex exceeds the budget by ${formatGBP(-budgetHeadroom)}.`,
     paybackReason,
     `Annual EBITDA impact at full ramp is ${formatGBP(annualEbitdaAtMaturity)}.`,
   ]
 
-  if (!withinBudget || paybackMonth === null || annualEbitdaAtMaturity <= cashTolerance) {
+  if (!withinCapexBudget || paybackMonth === null || annualEbitdaAtMaturity <= cashTolerance) {
     return {
       label: 'Rework investment case',
       tone: 'negative',

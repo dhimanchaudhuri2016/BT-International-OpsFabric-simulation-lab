@@ -17,19 +17,20 @@
 <div class="grid"><section class="card"><h2>Competitive coverage</h2><p class="sub">Relevant offers from the simulator’s curated market catalogue, not live pricing.</p><div id="bench-summary"></div></section><section class="card"><h2>How to read the dashboard</h2><p class="sub">Portfolio-level interpretation</p><div class="benchmark"><div class="offer"><strong>Affordability</strong><span class="muted">Check each idea’s planned CapEx against its own budget.</span></div><div class="offer"><strong>Value</strong><span class="muted">Use 3-year EBITDA and net cash together. Portfolio ROI uses the combined benefits and project costs.</span></div><div class="offer"><strong>Risk</strong><span class="muted">Switch all ideas to downside, base or upside. Use the decision pipeline to identify cases that require further evidence.</span></div><div class="offer"><strong>Market fit</strong><span class="muted">Compare relevant offers and price basis. Validate scope, SLA, region, term and evidence before using benchmarks in decisions.</span></div></div></section></div>
 <details class="card method">
   <summary>Calculation and aggregation methodology</summary>
-  <p>PoV and rollout CapEx and one-off operating expenses use each idea’s spend dates. Recurring expenses and benefits start after PoV. Benefits ramp to the scenario-adjusted target adoption. EBITDA is incremental revenue and savings less operating expenses. Net cash also reflects receipt and payment timing, CapEx, working capital and signed cash adjustments.</p>
-  <p>Portfolio ROI divides the combined three-year benefits less forecast CapEx and OpEx by those same project costs. Portfolio payback is the first month the combined cash balance turns non-negative and stays there through month 36. If cash activity starts without a deficit, payback is immediate. The 24-month payback hurdle applies to each idea’s verdict alongside budget and full-ramp EBITDA.</p>
-  <p>Planned CapEx and budget headroom include all forecast investment. Year one includes project commencement and months 1–12. Idea-level NPV uses the entered annual discount rate. Reconcile shared costs and overlapping benefits before combining investments for approval. Benchmark coverage counts per-idea matches and lists the distinct offer count separately.</p>
+  <p>Each idea has dated CapEx and one-off operating expenses, a recurring expense start and a rollout start. Benefits ramp to the scenario-adjusted target adoption. EBITDA is incremental revenue and savings less operating expenses. Net cash also reflects receipt and payment timing, CapEx, working capital and signed cash adjustments. Enter working capital changes that the receipt and payment delays do not already capture.</p>
+  <p>Portfolio ROI divides the combined three-year benefits less CapEx and operating expenses in the forecast by those same project costs. Portfolio payback is the first month the combined cash balance is non-negative and stays there through month 36. It requires cash activity. The 24-month payback hurdle applies to each idea’s verdict alongside budget and full-ramp EBITDA.</p>
+  <p>Planned CapEx and budget headroom include all forecast investment, including dated CapEx entries. Year one includes project commencement and months 1–12. Idea-level NPV uses the entered annual discount rate. Reconcile shared costs and overlapping benefits before combining investments for approval. Benchmark coverage counts per-idea matches and lists the distinct offer count separately.</p>
 </details>
 <p class="footer">BT International Ops Fabric · Decision support only · Modelled benefits, not realised benefits or committed funding.</p></main>
 <script type="module">
-import { simulate, categories, scenarioPresets, decisionRules } from './model.js';
+import { simulate, categories, scenarioPresets, decisionRules, normalizeFinanceSchedule, sustainedPaybackMonth, calculateRoi } from './model.js';
 import { competitorBenchmark, evidenceDate, priceGap, unitPrice } from './benchmark-model.js';
+import { csvField } from './financial-audit.js';
 const $=id=>document.getElementById(id), key='ops-fabric-simulations-v1', order=['Proceed to PoV','Review assumptions','Rework investment case'], colours=['#21865e','#d49a32','#c44c61'], valid=new Set(categories);
 const escape=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>new Intl.NumberFormat('en-GB',{style:'currency',currency:'GBP',maximumFractionDigits:0}).format(n);
 const short=n=>{const a=Math.abs(n),p=n<0?'−':'';return p+'£'+(a>=1e6?(a/1e6).toFixed(2)+'m':a>=1000?(a/1000).toFixed(1)+'k':a.toFixed(0));};
-const pct=n=>n==null?'—':n.toFixed(1)+'%';const months=n=>n==null?'Not within 36m':n+'m';
+const pct=n=>n==null?'—':n.toFixed(1)+'%';const months=n=>n==null?'Not within '+decisionRules.horizonMonths+'m':n+'m';
 const empty=(title,body)=>'<div class="empty"><strong>'+escape(title)+'</strong>'+escape(body)+'</div>';
 const total=(rows,fn)=>rows.reduce((sum,r)=>sum+fn(r),0);
 const classFor=v=>v==='Proceed to PoV'?'proceed':v==='Review assumptions'?'review':'rework';
@@ -39,6 +40,7 @@ let entries=[],mode='local',selected=null,rows=[];
 const basicFinanceFields = ['budget', 'povCapex', 'scaleCapex', 'annualBenefit', 'annualOpex', 'povMonths', 'adoption', 'rampMonths'];
 const optionalFinanceFields = [
   'annualRevenue', 'povOpex', 'implementationOpex', 'povSpendMonth', 'scaleSpendMonth',
+  'rolloutStartMonth', 'recurringOpexStartMonth',
   'revenueCashLag', 'opexCashLag', 'workingCapitalMonth', 'otherCashMonth', 'discountRate',
 ];
 const signedFinanceFields = ['workingCapital', 'otherCashImpact'];
@@ -65,35 +67,29 @@ function clean(data) {
       const value = numericValue(input[name]);
       if (value !== null) idea[name] = value;
     }
+    const schedule = normalizeFinanceSchedule(input.financeSchedule);
+    if (schedule.length) idea.financeSchedule = schedule;
     saved.set(entry.id, { id: entry.id, idea, scenario: safeScenario(entry.scenario), updated: entry.updated ?? null });
   }
   return [...saved.values()];
 }
 function readLocal(){try{entries=clean(JSON.parse(localStorage.getItem(key)??'[]'));mode='local';$('status').textContent='';}catch(e){entries=[];mode='local';$('status').textContent='Local storage is unavailable or invalid. You can import a portfolio JSON file.';}selected=null;render();}
 for(const c of categories){const o=document.createElement('option');o.value=o.textContent=c;$('category').append(o);}
-function payback(series) {
-  if (!series.some(point => point.hasCashActivity)) return null;
-  const lastDeficit = series.findLastIndex(point => point.cumulative < -0.000001);
-  return series[lastDeficit + 1]?.month ?? null;
-}
-
 function combine(rows) {
-  let cumulative = 0;
   return Array.from({ length: decisionRules.horizonMonths + 1 }, (_, month) => {
     const points = rows.map(row => row.run.series[month]);
-    const cashFlow = total(points, point => point.cashFlow);
-    cumulative += cashFlow;
-    const hasCashActivity = points.some(({ cashReceipts, cashSavings, cashOpex, capex, workingCapital, otherCashImpact }) =>
-      cashReceipts || cashSavings || cashOpex || capex || workingCapital || otherCashImpact);
     return {
-      month, cashFlow, cumulative, hasCashActivity,
+      month,
+      cashFlow: total(points, point => point.cashFlow),
+      cumulative: total(points, point => point.cumulative),
+      hasCashActivity: points.some(point => point.hasCashActivity),
       ebitda: total(points, point => point.ebitda),
       capex: total(points, point => point.capex),
     };
   });
 }
 function kpi(label,val,note,cls=''){return '<div class="kpi"><div class="label">'+escape(label)+'</div><strong class="'+cls+'">'+escape(val)+'</strong><small>'+escape(note)+'</small></div>';}
-function draw(series){if(!rows.length){$('cash').innerHTML=empty('No financial data yet','Run and save an idea in the simulator or import a saved portfolio.');return;}const w=780,h=260,l=76,r=20,t=16,b=35;const values=series.flatMap(p=>[p.cumulative,p.cashFlow]);let lo=Math.min(0,...values),hi=Math.max(0,...values);if(hi===lo){hi=1;lo=-1;}const spread=hi-lo;lo-=spread*.07;hi+=spread*.07;const x=m=>l+m/36*(w-l-r),y=n=>t+(hi-n)/(hi-lo)*(h-t-b),zero=y(0);let s='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Portfolio cash flow chart">';for(let i=0;i<=4;i++){const n=lo+(hi-lo)*i/4;const yp=y(n);s+='<line x1="'+l+'" x2="'+(w-r)+'" y1="'+yp+'" y2="'+yp+'" stroke="#e8e3ef"/><text x="'+(l-8)+'" y="'+(yp+4)+'" text-anchor="end" fill="#676477" font-size="11">'+escape(short(n))+'</text>';}s+='<line x1="'+l+'" x2="'+(w-r)+'" y1="'+zero+'" y2="'+zero+'" stroke="#a39aaf" stroke-dasharray="4 4"/>';for(const p of series){const yp=y(p.cashFlow);s+='<rect x="'+(x(p.month)-5)+'" y="'+Math.min(yp,zero)+'" width="10" height="'+Math.max(1,Math.abs(yp-zero))+'" rx="2" fill="#c4addf"><title>Month '+p.month+' cash '+escape(money(p.cashFlow))+'</title></rect>';}s+='<polyline fill="none" stroke="#641eb0" stroke-width="3" stroke-linejoin="round" points="'+series.map(p=>x(p.month)+','+y(p.cumulative)).join(' ')+'"/>';for(let m=0;m<=36;m+=6)s+='<text x="'+x(m)+'" y="'+(h-12)+'" text-anchor="middle" font-size="11" fill="#676477">M'+m+'</text>';const p=series[36];s+='<circle cx="'+x(36)+'" cy="'+y(p.cumulative)+'" r="4" fill="#641eb0"><title>'+escape(money(p.cumulative))+'</title></circle></svg>';$('cash').innerHTML=s;}
+function draw(series){if(!rows.length){$('cash').innerHTML=empty('No financial data yet','Run and save an idea in the simulator or import a saved portfolio.');return;}const w=780,h=260,l=76,r=20,t=16,b=35;const values=series.flatMap(p=>[p.cumulative,p.cashFlow]);let lo=Math.min(0,...values),hi=Math.max(0,...values);if(hi===lo){hi=1;lo=-1;}const spread=hi-lo;lo-=spread*.07;hi+=spread*.07;const horizon=decisionRules.horizonMonths,x=m=>l+m/horizon*(w-l-r),y=n=>t+(hi-n)/(hi-lo)*(h-t-b),zero=y(0);let s='<svg viewBox="0 0 '+w+' '+h+'" role="img" aria-label="Portfolio cash flow chart">';for(let i=0;i<=4;i++){const n=lo+(hi-lo)*i/4;const yp=y(n);s+='<line x1="'+l+'" x2="'+(w-r)+'" y1="'+yp+'" y2="'+yp+'" stroke="#e8e3ef"/><text x="'+(l-8)+'" y="'+(yp+4)+'" text-anchor="end" fill="#676477" font-size="11">'+escape(short(n))+'</text>';}s+='<line x1="'+l+'" x2="'+(w-r)+'" y1="'+zero+'" y2="'+zero+'" stroke="#a39aaf" stroke-dasharray="4 4"/>';for(const p of series){const yp=y(p.cashFlow);s+='<rect x="'+(x(p.month)-5)+'" y="'+Math.min(yp,zero)+'" width="10" height="'+Math.max(1,Math.abs(yp-zero))+'" rx="2" fill="#c4addf"><title>Month '+p.month+' cash '+escape(money(p.cashFlow))+'</title></rect>';}s+='<polyline fill="none" stroke="#641eb0" stroke-width="3" stroke-linejoin="round" points="'+series.map(p=>x(p.month)+','+y(p.cumulative)).join(' ')+'"/>';for(let m=0;m<=horizon;m+=6)s+='<text x="'+x(m)+'" y="'+(h-12)+'" text-anchor="middle" font-size="11" fill="#676477">M'+m+'</text>';const p=series.at(-1);s+='<circle cx="'+x(p.month)+'" cy="'+y(p.cumulative)+'" r="4" fill="#641eb0"><title>'+escape(money(p.cumulative))+'</title></circle></svg>';$('cash').innerHTML=s;}
 function rowSort(a,b){switch($('sort').value){case'roi':return (b.run.roi??-Infinity)-(a.run.roi??-Infinity);case'capex':return b.run.totalCapex-a.run.totalCapex;case'payback':return (a.run.paybackMonth??Infinity)-(b.run.paybackMonth??Infinity);case'title':return a.entry.idea.title.localeCompare(b.entry.idea.title);default:return b.run.netCashFlow-a.run.netCashFlow;}}
 function render(){const sc=$('scenario').value,cat=$('category').value,decision=$('decision').value,q=$('search').value.trim().toLowerCase();rows=entries.map(entry=>{const scenario=sc==='saved'?safeScenario(entry.scenario):sc;const run=simulate(entry.idea,scenario);let bench=null;try{bench=competitorBenchmark(entry.idea);}catch{}return{entry,scenario,run,bench};}).filter(r=>(!cat||r.entry.idea.category===cat)&&(!decision||r.run.verdict.label===decision)&&(!q||(r.entry.idea.title+' '+r.entry.idea.category).toLowerCase().includes(q))).sort(rowSort);
 const n = rows.length;
@@ -102,10 +98,10 @@ const ebitda = total(rows, row => row.run.totalEbitda);
 const cash = total(rows, row => row.run.netCashFlow);
 const costs = total(rows, row => row.run.totalCosts);
 const benefits = total(rows, row => row.run.totalBenefit);
-const roi = costs > 0 ? (benefits - costs) / costs * 100 : null;
+const roi = calculateRoi(benefits, costs);
 const headroom = total(rows, row => row.run.budgetHeadroom);
 const series = combine(rows);
-const paybackMonth = payback(series);
+const paybackMonth = sustainedPaybackMonth(series);
 const hurdleMonths = decisionRules.proceedPaybackMonths;
 const hurdleNote = paybackMonth === null ? `${hurdleMonths}-month hurdle` :
   `${paybackMonth <= hurdleMonths ? 'Meets' : 'Exceeds'} ${hurdleMonths}-month hurdle`;
@@ -119,7 +115,7 @@ $('kpis').innerHTML = [
   kpi('3-year ROI', pct(roi), 'From combined benefits and costs', tone(roi)),
   kpi('Portfolio payback', n ? months(paybackMonth) : '—', hurdleNote),
 ].join('');
-draw(series);$('decisions').innerHTML=order.map((v,i)=>{const count=rows.filter(r=>r.run.verdict.label===v).length;return '<div class="decision-row"><span>'+escape(v)+'</span><span>'+count+(n?' / '+n:'')+'</span><div class="bar"><i style="--c:'+colours[i]+';width:'+(n?count/n*100:0)+'%"></i></div></div>';}).join('');$('decision-kpis').innerHTML='<div><small>Budget headroom</small><strong class="'+tone(headroom)+'">'+(n?short(headroom):'—')+'</strong></div><div><small>Ideas over budget</small><strong>'+rows.filter(r=>r.run.budgetHeadroom<-.000001).length+'</strong></div>';
+draw(series);$('decisions').innerHTML=order.map((v,i)=>{const count=rows.filter(r=>r.run.verdict.label===v).length;return '<div class="decision-row"><span>'+escape(v)+'</span><span>'+count+(n?' / '+n:'')+'</span><div class="bar"><i style="--c:'+colours[i]+';width:'+(n?count/n*100:0)+'%"></i></div></div>';}).join('');$('decision-kpis').innerHTML='<div><small>Budget headroom</small><strong class="'+tone(headroom)+'">'+(n?short(headroom):'—')+'</strong></div><div><small>Ideas over budget</small><strong>'+rows.filter(r=>!r.run.withinCapexBudget).length+'</strong></div>';
 $('years').innerHTML=n?'<table class="year-table"><thead><tr><th>Period</th><th>EBITDA</th><th>CapEx</th><th>Net cash</th><th>Cumulative</th></tr></thead><tbody>'+[0,1,2].map(i=>{const first=i?i*12+1:0,last=(i+1)*12,p=series.slice(first,last+1);return '<tr><td>Year '+(i+1)+'</td><td>'+escape(short(total(p,x=>x.ebitda)))+'</td><td>'+escape(short(total(p,x=>x.capex)))+'</td><td>'+escape(short(total(p,x=>x.cashFlow)))+'</td><td>'+escape(short(series[last].cumulative))+'</td></tr>';}).join('')+'</tbody></table>':empty('No saved ideas','Financial projections appear after running a simulation.');
 const groups=categories.map(c=>({c,n:rows.filter(r=>r.entry.idea.category===c).length,v:total(rows.filter(r=>r.entry.idea.category===c),r=>r.run.totalCapex)})).filter(x=>x.n).sort((a,b)=>b.v-a.v);$('categories').innerHTML=groups.length?groups.map(g=>'<div class="decision-row"><span>'+escape(g.c)+' <small class="muted">· '+g.n+'</small></span><span>'+escape(short(g.v))+'</span><div class="bar"><i style="--c:#8050c1;width:'+(capex?g.v/capex*100:0)+'%"></i></div></div>').join(''):empty('No categories to show','Saved ideas are grouped by focus area.');
 $('register').innerHTML=n?'<table><thead><tr><th>Idea / focus area</th><th>Scenario</th><th class="num">CapEx</th><th class="num">3y EBITDA</th><th class="num">3y cash</th><th class="num">ROI</th><th class="num">Payback</th><th class="num">Adoption</th><th>Decision</th><th class="num">Market matches</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td><button class="link" data-row="'+i+'">'+escape(r.entry.idea.title)+'</button><br><span class="muted">'+escape(r.entry.idea.category)+'</span></td><td>'+escape(scenarioPresets[r.scenario].label)+'</td><td class="num">'+escape(short(r.run.totalCapex))+'</td><td class="num">'+escape(short(r.run.totalEbitda))+'</td><td class="num '+tone(r.run.netCashFlow)+'">'+escape(short(r.run.netCashFlow))+'</td><td class="num">'+escape(pct(r.run.roi))+'</td><td class="num">'+escape(months(r.run.paybackMonth))+'</td><td class="num">'+escape(pct(r.run.assumptions.adoption))+'</td><td><span class="pill '+classFor(r.run.verdict.label)+'">'+escape(r.run.verdict.label)+'</span></td><td class="num">'+(r.bench?.matched??'—')+'</td></tr>').join('')+'</tbody></table>':empty(entries.length?'No ideas match the filters':'Start your investment portfolio',entries.length?'Change the category, scenario or decision filters.':'Save ideas in the simulator. This dashboard will populate automatically.');
@@ -127,13 +123,12 @@ const covered=rows.filter(r=>(r.bench?.matched??0)>0).length,priced=rows.filter(
 $('csv').disabled=!n;$('export').disabled=!entries.length;if(selected){const r=rows.find(x=>x.entry.id===selected);if(r)detail(r);else{$('detail').hidden=true;selected=null;}}}
 function detail(r){selected=r.entry.id;const b=r.bench,a=r.run.assumptions,run=r.run;
 const npv = run.npv === null ? 'Discount rate required' : money(run.npv) + ' at ' + a.discountRate + '%';
-let stored=null;if(mode==='local'){try{stored=JSON.parse(localStorage.getItem('ops-fabric-benchmark-price-v1:'+r.entry.id)??'null');}catch{}}const ref=b?.prices.find(x=>x.key===stored?.key),gap=ref?priceGap(stored.amount,ref):null;const priceText=gap?'<p class="sub">Saved price comparison: '+escape(unitPrice(Number(stored.amount),ref.currency))+' / '+escape(ref.unit)+' against '+escape(ref.vendor+' '+ref.tier)+' · '+(gap.difference===0?'matches reference':escape((gap.changePercent==null?'':gap.changePercent.toFixed(1)+'% ')+(gap.difference<0?'below':'above')+' reference'))+'</p>':'';$('detail').hidden=false;$('detail').innerHTML='<div class="detail-top"><div><div class="eyebrow" style="color:var(--purple)">Idea drill-down · '+escape(scenarioPresets[r.scenario].label)+'</div><h2>'+escape(r.entry.idea.title)+'</h2><p class="sub">'+escape(r.entry.idea.category)+' · '+escape(run.verdict.summary)+'</p></div><div style="display:flex;gap:7px;flex-wrap:wrap">'+(mode==='local'?'<a class="btn" href="index.html?idea='+encodeURIComponent(r.entry.id)+'">Open full report</a>':'')+'<button class="btn" id="close-detail">Close</button></div></div><div class="detail-grid"><div><h2>Financial drivers</h2><dl><dt>CapEx budget</dt><dd>'+money(a.budget)+'</dd><dt>PoV CapEx</dt><dd>'+money(a.povCapex)+'</dd><dt>Scale CapEx</dt><dd>'+money(a.scaleCapex)+'</dd><dt>Annual EBITDA at maturity</dt><dd>'+money(run.annualEbitdaAtMaturity)+'</dd><dt>3-year EBITDA</dt><dd>'+money(run.totalEbitda)+'</dd><dt>3-year net cash</dt><dd>'+money(run.netCashFlow)+'</dd><dt>3-year NPV</dt><dd>'+npv+'</dd><dt>Budget headroom</dt><dd>'+money(run.budgetHeadroom)+'</dd><dt>PoV / ramp duration</dt><dd>'+a.povMonths+'m / '+a.rampMonths+'m</dd></dl><p class="sub" style="margin-top:12px">'+escape(run.verdict.reasons.join(' '))+'</p></div><div><h2>Market positioning</h2>'+(b?'<p><strong>'+escape(b.fit.angle)+'</strong></p><p class="sub">'+escape(b.fit.context)+'</p><p class="sub"><strong>PoV evidence:</strong> '+escape(b.fit.test)+'</p>'+priceText+'<div class="benchmark">'+b.offers.map(o=>'<div class="offer"><strong>'+escape(o.vendor)+' · '+escape(o.offer)+'</strong><span class="muted">'+escape(o.group==='peer'?'Managed-service peer':'Platform / tool')+' · '+escape(o.pricing.kind==='published'?'Public list price':o.pricing.kind==='quote'?'Supplier quote':'Price unlisted')+'</span></div>').join('')+'</div>':empty('Benchmark unavailable','Open the full idea report for more information.'))+'</div></div>';$('close-detail').onclick=()=>{$('detail').hidden=true;selected=null;};}
+let stored=null;if(mode==='local'){try{stored=JSON.parse(localStorage.getItem('ops-fabric-benchmark-price-v1:'+r.entry.id)??'null');}catch{}}const ref=b?.prices.find(x=>x.key===stored?.key),gap=ref?priceGap(stored.amount,ref):null;const priceText=gap?'<p class="sub">Saved price comparison: '+escape(unitPrice(Number(stored.amount),ref.currency))+' / '+escape(ref.unit)+' against '+escape(ref.vendor+' '+ref.tier)+' · '+(gap.difference===0?'matches reference':escape((gap.changePercent==null?'':gap.changePercent.toFixed(1)+'% ')+(gap.difference<0?'below':'above')+' reference'))+'</p>':'';$('detail').hidden=false;$('detail').innerHTML='<div class="detail-top"><div><div class="eyebrow" style="color:var(--purple)">Idea drill-down · '+escape(scenarioPresets[r.scenario].label)+'</div><h2>'+escape(r.entry.idea.title)+'</h2><p class="sub">'+escape(r.entry.idea.category)+' · '+escape(run.verdict.summary)+'</p></div><div style="display:flex;gap:7px;flex-wrap:wrap">'+(mode==='local'?'<a class="btn" href="index.html?idea='+encodeURIComponent(r.entry.id)+'">Open full report</a>':'')+'<button class="btn" id="close-detail">Close</button></div></div><div class="detail-grid"><div><h2>Financial drivers</h2><dl><dt>CapEx budget</dt><dd>'+money(a.budget)+'</dd><dt>PoV CapEx</dt><dd>'+money(run.totalPovCapex)+'</dd><dt>Scale CapEx</dt><dd>'+money(run.totalScaleCapex)+'</dd><dt>Annual EBITDA at maturity</dt><dd>'+money(run.annualEbitdaAtMaturity)+'</dd><dt>3-year EBITDA</dt><dd>'+money(run.totalEbitda)+'</dd><dt>3-year net cash</dt><dd>'+money(run.netCashFlow)+'</dd><dt>3-year NPV</dt><dd>'+npv+'</dd><dt>Budget headroom</dt><dd>'+money(run.budgetHeadroom)+'</dd><dt>PoV / ramp duration</dt><dd>'+a.povMonths+'m / '+a.rampMonths+'m</dd><dt>Rollout operating start</dt><dd>Month '+a.rolloutStartMonth+'</dd><dt>Recurring operating expense start</dt><dd>Month '+a.recurringOpexStartMonth+'</dd></dl><p class="sub" style="margin-top:12px">'+escape(run.verdict.reasons.join(' '))+'</p></div><div><h2>Market positioning</h2>'+(b?'<p><strong>'+escape(b.fit.angle)+'</strong></p><p class="sub">'+escape(b.fit.context)+'</p><p class="sub"><strong>PoV evidence:</strong> '+escape(b.fit.test)+'</p>'+priceText+'<div class="benchmark">'+b.offers.map(o=>'<div class="offer"><strong>'+escape(o.vendor)+' · '+escape(o.offer)+'</strong><span class="muted">'+escape(o.group==='peer'?'Managed-service peer':'Platform / tool')+' · '+escape(o.pricing.kind==='published'?'Public list price':o.pricing.kind==='quote'?'Supplier quote':'Price unlisted')+'</span></div>').join('')+'</div>':empty('Benchmark unavailable','Open the full idea report for more information.'))+'</div></div>';$('close-detail').onclick=()=>{$('detail').hidden=true;selected=null;};}
 $('register').addEventListener('click',e=>{const button=e.target.closest('[data-row]');if(button){detail(rows[Number(button.dataset.row)]);$('detail').scrollIntoView({behavior:'smooth',block:'start'});}});
 for(const id of ['scenario','category','decision','sort'])$(id).addEventListener('change',render);$('search').addEventListener('input',render);$('refresh').onclick=readLocal;$('import').onclick=()=>$('file').click();
 $('file').onchange=async()=>{const f=$('file').files[0];if(!f)return;try{const parsed=JSON.parse(await f.text());const next=clean(Array.isArray(parsed)?parsed:parsed.ideas);if(!next.length)throw Error('No valid saved ideas found.');entries=next;mode='imported';selected=null;$('status').textContent='Imported '+next.length+' valid unique ideas. Local saved data was not modified.';render();}catch(e){$('status').textContent='Import failed: '+e.message;}finally{$('file').value='';}};
 function download(name,type,content){const url=URL.createObjectURL(new Blob([content],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
 $('export').onclick=()=>download('ops-fabric-portfolio.json','application/json',JSON.stringify({version:1,ideas:entries},null,2));
-const csvCell=x=>'"'+String(x??'').replace(/^[=+@\-]/,m=>typeof x==='string'?"'"+m:m).replace(/"/g,'""')+'"';
 $('csv').onclick = () => {
   const head = [
     'Idea', 'Focus area', 'Scenario', 'Budget GBP', 'PoV CapEx GBP', 'Scale CapEx GBP', 'Planned CapEx GBP',
@@ -142,11 +137,11 @@ $('csv').onclick = () => {
   ];
   const body = rows.map(({ entry, scenario, run, bench }) => [
     entry.idea.title, entry.idea.category, scenarioPresets[scenario].label, run.assumptions.budget,
-    run.assumptions.povCapex, run.assumptions.scaleCapex, run.totalCapex, run.totalEbitda, run.netCashFlow,
+    run.totalPovCapex, run.totalScaleCapex, run.totalCapex, run.totalEbitda, run.netCashFlow,
     run.roi, run.paybackMonth, run.assumptions.adoption, run.annualEbitdaAtMaturity, run.budgetHeadroom,
     run.verdict.label, bench?.matched, bench?.publishedCount, run.npv, run.assumptions.discountRate,
   ]);
-  download('ops-fabric-investment-register.csv', 'text/csv;charset=utf-8', [head, ...body].map(row => row.map(csvCell).join(',')).join('\r\n'));
+  download('ops-fabric-investment-register.csv', 'text/csv;charset=utf-8', [head, ...body].map(row => row.map(csvField).join(',')).join('\r\n'));
 };
 window.addEventListener('storage',e=>{if(e.key===key&&mode==='local')readLocal();});readLocal();
 </script></body></html>

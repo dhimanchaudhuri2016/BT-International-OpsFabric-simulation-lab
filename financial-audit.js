@@ -1,4 +1,4 @@
-import { decisionRules, scenarioPresets } from './model.js'
+import { decisionRules, financeScheduleTypes, normalizeFinanceSchedule, scenarioPresets } from './model.js'
 import { renderFinanceGlossary } from './finance-glossary.js'
 
 const { horizonMonths, proceedPaybackMonths } = decisionRules
@@ -13,19 +13,19 @@ const roiNumber = new Intl.NumberFormat('en-GB', { maximumFractionDigits: 1 })
 const notAvailable = '—'
 
 const calculationRules = [
-  ['Benefit ramp-up', 'After rollout starts, clamp months since rollout ÷ ramp months between 0 and 1. A zero-month ramp applies 100% from the first operating month.'],
+  ['Benefit ramp-up', 'Ramp share = MIN(1, MAX(0, elapsed months since rollout started) ÷ rollout ramp months). Measure elapsed time at the end of each month. A zero-month ramp applies 100% in the first operating month.'],
   ['Monthly gross benefit', '(Annual incremental revenue + annual cost savings) × (target adoption percentage ÷ 100) × ramp share ÷ 12. Enter the annual figures at 100% adoption.'],
-  ['Monthly operating cost', 'Add incremental PoV and implementation operating expenses in their spend months and recurring operating expenses from the first month after PoV.'],
+  ['Monthly operating cost', 'Add PoV, implementation and other incremental operating expenses when incurred, including dated schedule entries. Add one twelfth of annual recurring expenses each month from the selected recurring expense start.'],
   ['Monthly EBITDA impact', 'Incremental revenue + cost savings − incremental operating expenses. CAPEX, depreciation and amortisation are excluded.'],
-  ['3-year EBITDA impact', 'Add monthly EBITDA impacts from month 0 through month 36, including operating expenses at project start.'],
+  ['3-year EBITDA impact', `Add monthly EBITDA impacts through month ${horizonMonths}, including operating expenses at project start (month 0).`],
   ['Annual EBITDA impact at full ramp', 'Annual incremental revenue and cost savings at target adoption − recurring annual operating expenses.'],
-  ['Monthly CAPEX', 'Book qualifying PoV and rollout CAPEX separately in the month each is incurred.'],
-  ['Monthly net cash flow', 'Cash receipts + cash savings − operating payments − CAPEX − working capital investment + other net cash impact. Receipts and operating payments follow their respective cash lags.'],
+  ['Monthly CAPEX', 'Record qualifying PoV and rollout CAPEX separately in their spend months, including any dated entries for each phase.'],
+  ['Monthly net cash flow', 'Cash receipts + cash savings − operating payments − CAPEX − working capital investment + other net cash impact. Apply revenue receipt and operating payment delays. The model counts operating savings as cash savings in the same month. Use working capital entries for changes outside the delays, with positive amounts for investment and negative amounts for release.'],
   ['Cumulative cash flow', 'Add monthly net cash flows from month 0 through the selected month.'],
-  ['CAPEX budget headroom', 'Approved CAPEX budget − total forecast PoV and rollout CAPEX.'],
-  ['Payback', 'First month when cumulative net cash is non-negative and stays non-negative through month 36. The model requires cash activity. The investment hurdle is 24 months.'],
-  ['3-year ROI', '100 × (three-year financial benefits − three-year project costs) ÷ three-year project costs. This model uses recognised revenue and savings as benefits and operating expenditure plus CAPEX as project costs. Confirm the definition with Finance.'],
-  ['NPV', 'Add discounted monthly net cash flows through month 36, including month 0 at face value. Each month’s cash flow is divided by (1 + the annual discount rate as a decimal) raised to month ÷ 12.'],
+  ['CAPEX budget headroom', 'Approved CAPEX budget − all forecast qualifying PoV and rollout CAPEX, including dated entries.'],
+  ['Payback', `First month when cumulative net cash is non-negative and stays non-negative through month ${horizonMonths}. Payback requires cash activity. The investment hurdle is ${proceedPaybackMonths} months.`],
+  ['3-year ROI', '100 × (three-year financial benefits − three-year project costs) ÷ three-year project costs. The model uses recognised incremental revenue and savings as benefits and operating expenses plus CAPEX within the forecast as costs. Confirm the definition with Finance.'],
+  ['NPV', `Add discounted monthly net cash flows through month ${horizonMonths}, including month 0 at face value. Divide each month’s cash flow by (1 + the annual discount rate agreed with BT Finance, as a decimal) raised to (month ÷ 12).`],
 ]
 
 const yearColumns = [
@@ -34,7 +34,7 @@ const yearColumns = [
 ]
 const ebitdaColumns = [
   ['revenue', 'Incremental revenue'], ['savings', 'Cost savings'], ['grossBenefit', 'Gross benefit'],
-  ['povOpex', 'PoV expense'], ['implementationOpex', 'Implementation expense'], ['recurringOpex', 'Recurring expense'],
+  ['povOpex', 'PoV expense'], ['implementationOpex', 'Implementation expense'], ['otherOpex', 'Other operating expense'], ['recurringOpex', 'Recurring expense'],
   ['opex', 'Total operating expense'], ['ebitda', 'EBITDA impact'],
 ]
 const cashColumns = [
@@ -60,6 +60,7 @@ function formatValue(value, unit) {
 
 function scenarioInputs(idea, { assumptions }, scenarioLabel) {
   const scenario = Object.values(scenarioPresets).find(preset => preset.label === scenarioLabel) ?? scenarioPresets.base
+  const rolloutStartMonth = idea.rolloutStartMonth ?? Number(idea.povMonths ?? 0) + 1
   return [
     ['Approved CAPEX budget', 'GBP', idea.budget, '', assumptions.budget],
     ['PoV CAPEX', 'GBP', idea.povCapex, '', assumptions.povCapex],
@@ -70,6 +71,8 @@ function scenarioInputs(idea, { assumptions }, scenarioLabel) {
     ['PoV operating expense', 'GBP', idea.povOpex ?? 0, '', assumptions.povOpex],
     ['Implementation operating expense', 'GBP', idea.implementationOpex ?? 0, '', assumptions.implementationOpex],
     ['PoV duration', 'Months', idea.povMonths, '', assumptions.povMonths],
+    ['First rollout operating month', 'Month number', rolloutStartMonth, '', assumptions.rolloutStartMonth],
+    ['First recurring expense month', 'Month number', idea.recurringOpexStartMonth ?? rolloutStartMonth, '', assumptions.recurringOpexStartMonth],
     ['PoV spend', 'Month number', idea.povSpendMonth ?? 0, '', assumptions.povSpendMonth],
     ['Rollout spend', 'Month number', idea.scaleSpendMonth ?? idea.povMonths, '', assumptions.scaleSpendMonth],
     ['Target adoption', '%', idea.adoption, '× ' + scenario.adoptionMultiplier + ', capped at 100%', assumptions.adoption],
@@ -82,6 +85,15 @@ function scenarioInputs(idea, { assumptions }, scenarioLabel) {
     ['Other cash impact', 'Month number', idea.otherCashMonth ?? idea.povMonths, '', assumptions.otherCashMonth],
     ['Annual discount rate', '%', idea.discountRate, '', assumptions.discountRate],
   ]
+}
+
+const scheduleHeadings = ['Month', 'Scheduled item', 'Base amount', 'Amount used']
+
+function scheduleRows(idea, { assumptions }) {
+  const base = normalizeFinanceSchedule(idea.financeSchedule)
+  return assumptions.financeSchedule.map(({ month, type, amount }, index) => [
+    month, financeScheduleTypes[type], base[index].amount, amount,
+  ])
 }
 
 function yearlyLedger(months) {
@@ -199,6 +211,9 @@ export function renderFinancialAudit(idea, result, scenarioLabel) {
   const inputRows = scenarioInputs(idea, result, scenarioLabel).map(([label, unit, base, adjustment, active]) => [
     label, formatValue(base, unit), adjustment || notAvailable, formatValue(active, unit),
   ])
+  const datedRows = scheduleRows(idea, result).map(([month, type, base, active]) => [
+    month, type, valuesInGBP(base), valuesInGBP(active),
+  ])
 
   return `
     <article class="card detail-card scenario-card finance-summary">
@@ -221,7 +236,8 @@ export function renderFinancialAudit(idea, result, scenarioLabel) {
       title: 'Inputs and scenario adjustments',
       hint: 'Compare the figures you entered with the values used in this scenario.',
       icon: 'sliders',
-      content: reportTable(['Input', 'Base case', 'Scenario adjustment', 'Value used'], inputRows, 'Base inputs and modelled assumptions'),
+      content: reportTable(['Input', 'Base case', 'Scenario adjustment', 'Value used'], inputRows, 'Base inputs and modelled assumptions')
+        + (datedRows.length ? reportTable(scheduleHeadings, datedRows, 'Dated financial schedule in GBP') : ''),
     })}
     ${financeFold({
       title: 'Calculation rules',
@@ -250,7 +266,7 @@ export function renderFinancialAudit(idea, result, scenarioLabel) {
     })}`
 }
 
-function csvField(value) {
+export function csvField(value) {
   if (value == null) return ''
   if (typeof value === 'number') return String(value)
   const text = String(value)
@@ -273,6 +289,7 @@ export function downloadFinancialAudit(idea, result, scenarioLabel) {
     ...breakdownRows(result),
   ]
   const monthlyColumns = [...ebitdaColumns, ...cashColumns]
+  const datedRows = scheduleRows(idea, result)
   const rows = [
     ['OpsFabric financial calculations'],
     ['Idea', idea.title],
@@ -287,6 +304,7 @@ export function downloadFinancialAudit(idea, result, scenarioLabel) {
     ...scenarioInputs(idea, result, scenarioLabel).map(([label, unit, base, adjustment, active]) => [
       label, unit, exportValue(base), adjustment, exportValue(active),
     ]),
+    ...(datedRows.length ? [[], scheduleHeadings, ...datedRows] : []),
     [],
     ['Metric', 'Calculation'],
     ...calculationRules,

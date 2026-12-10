@@ -110,6 +110,11 @@ select option{color:var(--ink)}
 :is(.advanced,.advanced-disclosure)>summary>.chevron:last-child{margin-left:auto}
 :is(.advanced,.advanced-disclosure)[open]>summary>.chevron{transform:rotate(180deg)}
 .timing-inputs{margin:0 12px 12px;background:var(--surface)}
+.schedule-body{padding:0 12px 12px}
+.schedule-body>.field-hint{margin:4px 0 10px}
+.schedule-body>.field-hint:last-child{margin:10px 0 0}
+.schedule-row{grid-template-columns:minmax(0,2fr) minmax(65px,1fr) minmax(100px,1.3fr) auto;align-items:end;gap:8px;margin:0 0 8px;padding:8px;border-radius:8px;background:#f7f5fb}
+.schedule-row>.button{height:43px;color:var(--purple-dark)}
 .form-actions{padding:17px 25px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;gap:11px}
 .form-actions .button--primary{min-height:44px}
 .local-note{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:.8125rem}
@@ -238,6 +243,8 @@ dialog::backdrop{background:#21173590}
   .intake-card .card-heading{padding-top:16px;padding-bottom:16px}
   .intake-card .card-heading .button{min-height:35px}
   .fields,.money-fields{grid-template-columns:1fr}
+  .schedule-row{grid-template-columns:minmax(0,1fr) minmax(0,1.45fr) auto}
+  .schedule-row>label:first-child{grid-column:1/-1}
   .form-actions{align-items:flex-start;flex-direction:column-reverse}
   .form-actions .button{width:100%}
   .advanced-values{display:none}

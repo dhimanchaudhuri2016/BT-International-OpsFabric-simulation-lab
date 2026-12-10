@@ -1,4 +1,4 @@
-import { categories, sampleIdea, scenarioPresets, decisionRules, simulate, formatGBP } from './model.js'
+import { categories, sampleIdea, scenarioPresets, decisionRules, simulate, formatGBP, financeScheduleTypes, normalizeFinanceSchedule } from './model.js'
 import { createCashChart, chartCss } from './chart.js'
 import { mountIdeaMission } from './idea-mission.js'
 import { renderFinancialAudit, downloadFinancialAudit } from './financial-audit.js'
@@ -39,6 +39,8 @@ const pages = {
   ideas: document.querySelector('#ideas-page'),
 }
 const form = document.querySelector('#idea-form')
+const scheduleRows = form.querySelector('[data-schedule-rows]')
+const scheduleTemplate = form.querySelector('#finance-schedule-row')
 const storageKey = 'ops-fabric-simulations-v1'
 const orderedScenarios = ['downside', 'base', 'upside']
 const tabs = [
@@ -129,6 +131,7 @@ function showPage(view, focus = true) {
 
 function setForm(idea) {
   form.reset()
+  scheduleRows.replaceChildren()
   for (const disclosure of form.querySelectorAll('details')) disclosure.open = false
   for (const name of ['title', 'problem', 'solution']) form.elements[name].setCustomValidity('')
   if (idea) {
@@ -136,8 +139,10 @@ function setForm(idea) {
       const field = form.elements.namedItem(key)
       if (field) field.value = value ?? ''
     }
+    for (const entry of normalizeFinanceSchedule(idea.financeSchedule)) appendScheduleRow(entry)
   }
   updateAdvancedLabel()
+  updateScheduleCount()
 }
 
 function newIdea() {
@@ -157,10 +162,36 @@ function updateAdvancedLabel() {
   document.querySelector('#advanced-values').textContent = `${povMonths.value || '0'}-month PoV · ${adoption.value || '0'}% adoption · ${rampMonths.value || '0'}-month ramp`
 }
 
+function updateScheduleEntryType(row) {
+  const type = row.querySelector('[data-schedule-type]').value
+  const amount = row.querySelector('[data-schedule-amount]')
+  amount.min = type === 'workingCapital' || type === 'otherCashImpact' ? '-1000000000000' : '0'
+}
+
+function updateScheduleCount() {
+  const count = scheduleRows.childElementCount
+  form.querySelector('[data-schedule-count]').textContent = count ? count + (count === 1 ? ' entry' : ' entries') : ''
+}
+
+function appendScheduleRow(entry) {
+  const row = scheduleTemplate.content.firstElementChild.cloneNode(true)
+  const type = row.querySelector('[data-schedule-type]')
+  for (const [value, label] of Object.entries(financeScheduleTypes)) type.add(new Option(label, value))
+  if (entry) {
+    type.value = entry.type
+    row.querySelector('[data-schedule-month]').value = entry.month
+    row.querySelector('[data-schedule-amount]').value = entry.amount
+  }
+  updateScheduleEntryType(row)
+  scheduleRows.append(row)
+  paintIcons(row)
+  return type
+}
+
 const numericFields = [
   'budget', 'povCapex', 'scaleCapex', 'annualBenefit', 'annualRevenue', 'annualOpex',
   'povMonths', 'adoption', 'rampMonths', 'discountRate', 'povOpex', 'implementationOpex',
-  'povSpendMonth', 'scaleSpendMonth', 'revenueCashLag', 'opexCashLag',
+  'povSpendMonth', 'scaleSpendMonth', 'rolloutStartMonth', 'recurringOpexStartMonth', 'revenueCashLag', 'opexCashLag',
   'workingCapital', 'workingCapitalMonth', 'otherCashImpact', 'otherCashMonth',
 ]
 const textFields = ['title', 'category', 'problem', 'solution']
@@ -169,6 +200,24 @@ for (const input of ['title', 'problem', 'solution'].map(key => form.elements[ke
   input.addEventListener('input', () => input.setCustomValidity(''))
 }
 form.addEventListener('input', updateAdvancedLabel)
+const addSchedule = form.querySelector('[data-schedule-add]')
+addSchedule.addEventListener('click', () => {
+  appendScheduleRow().focus()
+  updateScheduleCount()
+})
+scheduleRows.addEventListener('change', event => {
+  if (event.target.matches('[data-schedule-type]')) updateScheduleEntryType(event.target.closest('.schedule-row'))
+})
+scheduleRows.addEventListener('click', event => {
+  const remove = event.target.closest('[data-schedule-remove]')
+  if (!remove) return
+  const row = remove.closest('.schedule-row')
+  const nextRow = row.nextElementSibling ?? row.previousElementSibling
+  const nextControl = nextRow?.querySelector('[data-schedule-type]') ?? addSchedule
+  row.remove()
+  updateScheduleCount()
+  nextControl.focus()
+})
 form.addEventListener('invalid', event => {
   let disclosure = event.target.closest('details')
   while (disclosure) {
@@ -216,6 +265,12 @@ form.addEventListener('submit', event => {
     const value = form.elements[key].valueAsNumber
     if (Number.isFinite(value)) idea[key] = value
   }
+  const schedule = normalizeFinanceSchedule(Array.from(scheduleRows.children, row => ({
+    type: row.querySelector('[data-schedule-type]').value,
+    month: row.querySelector('[data-schedule-month]').valueAsNumber,
+    amount: row.querySelector('[data-schedule-amount]').valueAsNumber,
+  })))
+  if (schedule.length) idea.financeSchedule = schedule
   const revising = editingId !== null && current?.id === editingId
   const id = editingId ?? (globalThis.crypto?.randomUUID?.() ?? Date.now() + '-' + Math.random().toString(36).slice(2))
   current = { id, idea, updated: new Date().toISOString(), scenario: revising ? current.scenario : 'base' }
@@ -245,7 +300,7 @@ function detailRow(term, description) {
 function renderOverview(idea, result, scenario) {
   const capex = result.assumptions
   const verdict = result.verdict
-  const budgetNote = result.budgetHeadroom >= 0 ? formatGBP(result.budgetHeadroom) + ' headroom' : formatGBP(-result.budgetHeadroom) + ' over budget'
+  const budgetNote = result.withinCapexBudget ? formatGBP(Math.max(0, result.budgetHeadroom)) + ' headroom' : formatGBP(-result.budgetHeadroom) + ' over budget'
   return `
     <div class="report-grid">
       ${metric('Projected capex', formatGBP(result.totalCapex), 'PoV and scale combined', 'wallet')}
@@ -267,8 +322,8 @@ function renderOverview(idea, result, scenario) {
         <div class="section-title"><div><h2>Investment breakdown</h2><p class="section-copy">${scenarioPresets[scenario].label} · 36-month projection</p></div><span class="soft-label">GBP</span></div>
         <dl class="detail-list">
           ${detailRow('Capex budget', formatGBP(capex.budget))}
-          ${detailRow('PoV capex', formatGBP(capex.povCapex))}
-          ${detailRow('Scale capex', formatGBP(capex.scaleCapex))}
+          ${detailRow('PoV capex', formatGBP(result.totalPovCapex))}
+          ${detailRow('Scale capex', formatGBP(result.totalScaleCapex))}
           ${detailRow('Budget position', budgetNote)}
           ${detailRow('Annual EBITDA impact at full ramp', formatGBP(result.annualEbitdaAtMaturity))}
         </dl>
