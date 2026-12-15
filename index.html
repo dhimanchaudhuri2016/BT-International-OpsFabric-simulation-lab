@@ -18,8 +18,8 @@
   <link rel="stylesheet" href="idea-mission.css">
   <link rel="stylesheet" href="adaptive-mission.css">
   <link rel="stylesheet" href="benchmark.css">
-  <link rel="stylesheet" href="impact.css">
-  <script type="module" src="app.js?v=impact-1"></script>
+  <link rel="stylesheet" href="impact.css?v=journey-2">
+  <script type="module" src="app.js?v=journey-2"></script>
 </head>
 <body>
   <a class="skip-link" href="#main">Skip to content</a>
@@ -38,29 +38,41 @@
     </div>
   </header>
   <main id="main" class="workspace">
-    <div id="home-page">
-      <section class="hero" aria-labelledby="hero-heading">
+    <div id="journey">
+      <section id="lab-hero" class="hero" aria-labelledby="hero-heading">
         <div class="hero-copy">
           <ul class="impact-levers" aria-label="Ways to create value"><li>Save money</li><li>Make money</li><li>Invest smarter</li></ul>
           <h1 id="hero-heading">IMPACT <em>Simulation Lab</em></h1>
           <p>Ideas are good. Realised value is better.</p>
         </div>
       </section>
+      <nav class="imCycle" aria-label="IMPACT cycle">
+        <div class="imHeading"><h2>The IMPACT cycle</h2><span id="flow-progress" aria-live="polite">Step 1 of 6 · Identify</span></div>
+        <div class="imSteps">
+          <button type="button" data-stage="0" aria-controls="home-page" aria-current="step" aria-pressed="true"><b aria-hidden="true">I</b><span>Identify</span></button>
+          <button type="button" data-stage="1" aria-controls="home-page" aria-pressed="false"><b aria-hidden="true">M</b><span>Measure</span></button>
+          <button type="button" data-stage="2" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">P</b><span>Prioritise</span></button>
+          <button type="button" data-stage="3" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">A</b><span>Act</span></button>
+          <button type="button" data-stage="4" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">C</b><span>Compare</span></button>
+          <button type="button" data-stage="5" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">T</b><span>Transform</span></button>
+        </div>
+      </nav>
+    </div>
+    <div id="home-page">
       <div class="intake-layout">
         <section class="card intake-card" aria-labelledby="intake-title">
           <div class="card-heading">
             <div class="heading-title">
-              <span class="icon-tile icon-tile--large" data-icon="bulb"></span>
+              <span class="icon-tile icon-tile--large" id="intake-icon" data-icon="bulb"></span>
               <div>
-                <h2 id="intake-title" tabindex="-1">New simulation</h2>
-                <p>Start with the problem and your proposed solution.</p>
+                <h2 id="intake-title" tabindex="-1">Identify your idea</h2>
+                <p id="intake-hint">Who is affected, and what would you change?</p>
               </div>
             </div>
-            <div class="example-actions"><button type="button" class="button button--outlined sample-button" id="load-example"><span data-icon="flask"></span> Load example</button><button type="button" class="button button--outlined sample-button" id="load-security-example"><span data-icon="flask"></span> Security example</button></div>
+            <div class="example-actions"><button type="button" class="button button--outlined" id="start-another" data-new hidden><span data-icon="plus"></span> New idea</button><button type="button" class="button button--outlined sample-button" id="load-example"><span data-icon="flask"></span> Load example</button><button type="button" class="button button--outlined sample-button" id="load-security-example"><span data-icon="flask"></span> Security example</button></div>
           </div>
-          <form id="idea-form">
-            <div class="form-section">
-              <div class="input-group-heading"><h3>The idea</h3></div>
+          <form id="idea-form" novalidate>
+            <div class="form-section" id="idea-fields">
               <div class="fields">
                 <label>Idea name <input name="title" placeholder="e.g. Predictive network assurance" maxlength="100" required></label>
                 <label>Focus area <select name="category" required><option value="">Select a focus area</option></select></label>
@@ -68,8 +80,7 @@
                 <label>Proposed solution <textarea name="solution" placeholder="What would change, and how would it help?" maxlength="1200" required></textarea></label>
               </div>
             </div>
-            <div class="form-section">
-              <div class="input-group-heading"><h3>Investment and return</h3><p>Use estimates in GBP. Leave a benefit or operating cost blank if it does not apply.</p></div>
+            <div class="form-section" id="money-fields" hidden>
               <div class="fields money-fields">
                 <label>Approved capex budget <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="budget" placeholder="350,000" min="0" max="1000000000000" step="0.01" required></span></label>
                 <label>Proof of value (PoV) capex <span class="unit-input"><span aria-hidden="true">£</span><input type="number" name="povCapex" placeholder="0" min="0" max="1000000000000" step="0.01"></span></label>
@@ -123,31 +134,18 @@
               </details>
             </div>
             <div class="form-actions">
-              <span class="local-note"><span data-icon="lock"></span> Ideas are saved in this browser.</span>
-              <button type="submit" class="button button--primary"><span data-icon="play"></span> Run simulation</button>
+              <button type="button" class="button button--outlined" data-stage="0" id="back-identify" hidden><span data-icon="back"></span> Identify</button>
+              <span class="local-note" id="save-hint"><span data-icon="lock"></span> Running a simulation saves the idea in this browser.</span>
+              <button type="submit" class="button button--primary" id="step-action">Continue to Measure →</button>
             </div>
           </form>
         </section>
-        <aside aria-label="Simulation outputs" class="intake-aside submission-aside">
-          <div class="card output-card">
-            <h2>What the lab shows</h2>
-            <div class="output-list">
-              <div class="output-item"><span class="icon-tile" data-icon="wallet"></span><div><h3>Investment decision</h3><p>Compare cash flow, EBITDA and returns across three scenarios.</p></div></div>
-              <div class="output-item"><span class="icon-tile" data-icon="layers"></span><div><h3>Market evidence</h3><p>See which competitor offers match your problem and solution.</p></div></div>
-              <div class="output-item"><span class="icon-tile" data-icon="gamepad"></span><div><h3>Playable mission</h3><p>Experience the disruption and test the response as a customer and a BT International specialist.</p></div></div>
-            </div>
-          </div>
-          <div class="aside-note">
-            <span class="icon-tile" data-icon="clock"></span>
-            <div><h3>24-month payback hurdle</h3><p>The verdict uses a two-year hurdle. ROI and NPV use the full three-year projection.</p></div>
-          </div>
-        </aside>
       </div>
     </div>
     <section id="report-page" hidden aria-label="Simulation results"></section>
     <section id="ideas-page" hidden aria-labelledby="ideas-title">
       <div class="page-heading">
-        <div><h1 id="ideas-title" tabindex="-1">My ideas</h1><p>Review each idea’s IMPACT stage and rerun simulations saved in this browser.</p></div>
+        <div><h1 id="ideas-title" tabindex="-1">My ideas</h1><p>Set the recorded stage here. Exploring other stages in the lab leaves this status unchanged.</p></div>
         <button type="button" class="button button--primary" data-new><span data-icon="plus"></span> New simulation</button>
       </div>
       <div id="idea-list"></div>
@@ -161,6 +159,9 @@
   <dialog id="method-dialog" aria-labelledby="method-title">
     <div class="dialog-heading"><div class="heading-title"><span class="icon-tile icon-tile--large" data-icon="sliders"></span><h2 id="method-title">IMPACT methodology</h2></div><form method="dialog"><button class="button icon-button" aria-label="Close methodology"><span data-icon="close"></span></button></form></div>
     <div class="dialog-body">
+      <h3>Using IMPACT</h3>
+      <p>Describe the idea in Identify and enter the numbers in Measure. Prioritise runs the simulation. Use Act to plan the rollout, Compare to test assumptions and alternatives, and Transform to review user and customer outcomes and track adoption.</p>
+      <p>Running a simulation saves it in this browser. Choosing a stage changes the view. Update the recorded stage in My ideas as the work progresses.</p>
       <h3>Cash flow and payback</h3>
       <p>Month 0 records amounts at project start. Months 1–36 record the first three years of operation and investment. Enter annual revenue and savings at 100% adoption. The model applies your target adoption and rollout ramp once. A zero-month ramp delivers full target benefit in the first operating month.</p>
       <p>Set when rollout and recurring costs begin, and use dated entries for additional operating costs, capex instalments and cash movements. The model recognises expenses when incurred and separately applies cash payment and receipt delays.</p>
