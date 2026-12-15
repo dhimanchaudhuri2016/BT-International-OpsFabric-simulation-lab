@@ -4494,7 +4494,7 @@ button.path-choice:disabled {cursor:default;color:#665f74;border-color:#e3dfeb}
           <button type="button" data-stage="1" aria-controls="home-page" aria-pressed="false"><b aria-hidden="true">M</b><span>Measure</span></button>
           <button type="button" data-stage="2" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">P</b><span>Prioritise</span></button>
           <button type="button" data-stage="3" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">A</b><span>Act</span></button>
-          <button type="button" data-stage="4" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">C</b><span>Compare</span></button>
+          <button type="button" data-stage="4" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">C</b><span>Capture</span></button>
           <button type="button" data-stage="5" aria-controls="report-page" aria-pressed="false"><b aria-hidden="true">T</b><span>Transform</span></button>
         </div>
       </nav>
@@ -4601,7 +4601,7 @@ button.path-choice:disabled {cursor:default;color:#665f74;border-color:#e3dfeb}
     <div class="dialog-heading"><div class="heading-title"><span class="icon-tile icon-tile--large" data-icon="sliders"></span><h2 id="method-title">IMPACT methodology</h2></div><form method="dialog"><button class="button icon-button" aria-label="Close methodology"><span data-icon="close"></span></button></form></div>
     <div class="dialog-body">
       <h3>Using IMPACT</h3>
-      <p>Describe the idea in Identify and enter the numbers in Measure. Prioritise runs the simulation. Use Act to plan the rollout, Compare to test assumptions and alternatives, and Transform to review user and customer outcomes and track adoption.</p>
+      <p>Describe the idea in Identify and enter the numbers in Measure. Prioritise runs the simulation. Use Act to plan the rollout, Capture to test assumptions and alternatives, and Transform to review user and customer outcomes and track adoption.</p>
       <p>Running a simulation saves it in this browser. Choosing a stage changes the view. Update the recorded stage in My ideas as the work progresses.</p>
       <h3>Cash flow and payback</h3>
       <p>Month 0 records amounts at project start. Months 1–36 record the first three years of operation and investment. Enter annual revenue and savings at 100% adoption. The model applies your target adoption and rollout ramp once. A zero-month ramp delivers full target benefit in the first operating month.</p>
@@ -4948,7 +4948,7 @@ const scheduleTemplate = form.querySelector('#finance-schedule-row')
 const storageKey = 'ops-fabric-simulations-v1'
 const orderedScenarios = ['downside', 'base', 'upside']
 
-const stageNames = ['Identify', 'Measure', 'Prioritise', 'Act', 'Compare', 'Transform']
+const stageNames = ['Identify', 'Measure', 'Prioritise', 'Act', 'Capture', 'Transform']
 const sectionNames = {financials:'Financials', scenarios:'Scenario lab', benchmarks:'Competitors'}
 const journey = document.querySelector('#journey')
 const hero = document.querySelector('#lab-hero')
@@ -5393,7 +5393,7 @@ function comparisonView(idea, model) {
   const icons = {financials:'wallet', scenarios:'chart', benchmarks:'layers'}
   const links = Object.entries(sectionNames).map(([key,name]) =>
     `<button type="button" class="button" data-jump="${key}" aria-controls="panel-${key}">${icon(icons[key])} ${name}</button>`).join('')
-  return `<nav class="compare-links" aria-label="Compare sections">${links}</nav>
+  return `<nav class="compare-links" aria-label="Capture sections">${links}</nav>
     <section class="compare-block tab-panel" aria-labelledby="financials-title">
       <h2 class="part-title" id="financials-title" tabindex="-1">Financials</h2>
       <div id="panel-financials">${renderFinancialAudit(idea,result,label)}</div>

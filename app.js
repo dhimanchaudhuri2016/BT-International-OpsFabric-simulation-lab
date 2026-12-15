@@ -45,7 +45,7 @@ const scheduleTemplate = form.querySelector('#finance-schedule-row')
 const storageKey = 'ops-fabric-simulations-v1'
 const orderedScenarios = ['downside', 'base', 'upside']
 
-const stageNames = ['Identify', 'Measure', 'Prioritise', 'Act', 'Compare', 'Transform']
+const stageNames = ['Identify', 'Measure', 'Prioritise', 'Act', 'Capture', 'Transform']
 const sectionNames = {financials:'Financials', scenarios:'Scenario lab', benchmarks:'Competitors'}
 const journey = document.querySelector('#journey')
 const hero = document.querySelector('#lab-hero')
@@ -490,7 +490,7 @@ function comparisonView(idea, model) {
   const icons = {financials:'wallet', scenarios:'chart', benchmarks:'layers'}
   const links = Object.entries(sectionNames).map(([key,name]) =>
     `<button type="button" class="button" data-jump="${key}" aria-controls="panel-${key}">${icon(icons[key])} ${name}</button>`).join('')
-  return `<nav class="compare-links" aria-label="Compare sections">${links}</nav>
+  return `<nav class="compare-links" aria-label="Capture sections">${links}</nav>
     <section class="compare-block tab-panel" aria-labelledby="financials-title">
       <h2 class="part-title" id="financials-title" tabindex="-1">Financials</h2>
       <div id="panel-financials">${renderFinancialAudit(idea,result,label)}</div>
