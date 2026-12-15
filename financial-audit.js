@@ -291,7 +291,7 @@ export function downloadFinancialAudit(idea, result, scenarioLabel) {
   const monthlyColumns = [...ebitdaColumns, ...cashColumns]
   const datedRows = scheduleRows(idea, result)
   const rows = [
-    ['OpsFabric financial calculations'],
+    ['IMPACT Simulation Lab | Financial calculations'],
     ['Idea', idea.title],
     ['Scenario', scenarioLabel],
     ['Currency', 'GBP'],
@@ -320,7 +320,7 @@ export function downloadFinancialAudit(idea, result, scenarioLabel) {
   const link = document.createElement('a')
   link.href = url
   const fileName = String(idea.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
-  link.download = (fileName || 'idea') + '-financial-calculations.csv'
+  link.download = 'impact-' + (fileName || 'idea') + '-financial-calculations.csv'
   document.body.append(link)
   link.click()
   link.remove()

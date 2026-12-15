@@ -1,0 +1,85 @@
+/* Shared IMPACT identity for the simulator and portfolio. */
+.brand {
+  display:inline-flex; align-items:center; flex:none; gap:11px; padding:0;
+  background:transparent; border:0; text-decoration:none; text-align:left;
+}
+.bt-mark {
+  width:39px; height:39px; display:block; background:#6400aa;
+  -webkit-mask:url("assets/bt.svg") center/contain no-repeat;
+  mask:url("assets/bt.svg") center/contain no-repeat;
+}
+.brand-text {display:grid; gap:2px; font-family:Manrope,system-ui,sans-serif; line-height:1.12}
+.brand-text strong {color:#501293; font-size:1.25rem; font-weight:850; letter-spacing:.065em}
+.brand-text span {color:#565168; font-size:.75rem; font-weight:650; letter-spacing:.005em}
+.impact-dashboard .hero {
+  background:linear-gradient(95deg,#130d28 20%,#130d28db 49%,#130d2840 95%),
+    #100d25 url("assets/fabric.webp") right 53% / min(79%,970px) auto no-repeat;
+}
+.impact-dashboard .hero .tag {background:#241241e0; border-color:#cbb5ee}
+.impact-dashboard .hero p {max-width:600px; color:#f3edff}
+.impact-dashboard .hero .eyebrow {color:#e5d0ff}
+
+/* The six stages use the same controls in the guide and saved reports. */
+.imCycle {
+  background:#fff; color:var(--ink); border:1px solid var(--border);
+  border-radius:14px; margin:18px 0; padding:20px 26px;
+  font-size:.9rem; line-height:1.5; box-shadow:var(--shadow);
+}
+#home-page .imCycle {border-top:0; border-radius:0 0 16px 16px; margin-top:0}
+.imHeading {display:flex; flex-wrap:wrap; gap:4px 14px; align-items:baseline; justify-content:space-between}
+.imHeading h2 {margin:0; font:800 1.125rem/1.35 var(--heading); letter-spacing:-.02em}
+.imHeading span,.imDetail small {font-size:.8125rem; color:var(--muted)}
+.imSteps {display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:14px; margin:16px 0}
+.imSteps button {
+  position:relative; display:flex; align-items:center; justify-content:center; gap:9px;
+  border-radius:10px; border:1px solid #ebe3fc; padding:10px 3px;
+  font:700 .875rem/1.25 var(--heading); background:#f8f5ff; color:#432076;
+}
+.imSteps button:not(:last-child)::after {
+  content:""; position:absolute; left:100%; top:50%; width:15px; height:2px; background:#d8c9f7;
+}
+.imSteps b {
+  display:grid; place-items:center; border-radius:50%; width:30px; height:30px;
+  background:#e8defc; color:#5820a3; font:800 1rem/1 var(--heading);
+}
+.imSteps button:hover,.imSteps button[aria-current] {border-color:#6400aa}
+.imSteps button[aria-pressed=true] {background:#56109e; border-color:#56109e; color:#fff}
+.imSteps button[aria-pressed=true] b {background:#fff; color:#56109e}
+.imDetail {border-top:1px solid var(--border); padding-top:14px}
+.imDetail p {margin:0; color:#423852}
+#home-page .imDetail {display:flex; align-items:center; justify-content:space-between; gap:10px 24px}
+.imDetail label,.imDetail small {display:block; margin-top:10px}
+.imDetail label {font-weight:650}
+.imDetail textarea {
+  display:block; width:100%; font:400 .9rem/1.5 Inter,system-ui,sans-serif; color:inherit;
+  background:#faf9fd; border:1px solid #bcb0d0; border-radius:8px; padding:10px;
+  margin:6px 0 10px; resize:vertical;
+}
+.impact-print {display:none}
+@media(max-width:1000px) {
+  .imSteps button {flex-direction:column; gap:5px}
+}
+@media(max-width:760px) {
+  .imCycle {padding:16px}
+  .imSteps {grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0}
+  .imSteps button {font-size:.79rem; padding:8px 1px}
+  .imSteps button:not(:last-child)::after {width:9px}
+  .imSteps button:nth-child(3)::after {display:none}
+  #home-page .imDetail {flex-direction:column; align-items:flex-start}
+  .imDetail textarea {font-size:1rem}
+  .bt-mark {width:34px; height:34px}
+  .impact-dashboard .hero {background-size:cover,auto 150%; background-position:center,right center}
+  .impact-dashboard .hero p {text-shadow:0 1px 4px #130d28}
+}
+@media(max-width:460px) {
+  #hero-heading em {display:block}
+  .footer-inner {flex-wrap:wrap; gap:6px; padding:12px 0}
+}
+@media print {
+  .impact-print {display:block; font:800 1rem/1.4 var(--heading); color:#501293; margin:0 0 10px}
+  .imHeading span,.imDetail button {display:none!important}
+  .imCycle {break-inside:avoid; box-shadow:none}
+  .imSteps button[aria-pressed=true] {background:white; color:#501293; border:2px solid #501293}
+  .impact-dashboard .hero {color:#291345; background:white}
+  .impact-dashboard .hero :is(p,.tag,.eyebrow) {color:#514160; background:white}
+}

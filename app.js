@@ -1,7 +1,7 @@
 import { categories, sampleIdea, scenarioPresets, decisionRules, simulate, formatGBP, financeScheduleTypes, normalizeFinanceSchedule } from './model.js'
 import { createCashChart, chartCss } from './chart.js'
 import { mountIdeaMission } from './idea-mission.js'
-import { renderFinancialAudit, downloadFinancialAudit } from './financial-audit.js'
+import { renderFinancialAudit, downloadFinancialAudit } from './financial-audit.js?v=impact-1'
 import { mountCompetitorBenchmark } from './benchmark-view.js'
 import { renderScaleMobilisation } from './scale-mobilisation.js'
 
@@ -380,6 +380,7 @@ function renderReport() {
   const results = Object.fromEntries(orderedScenarios.map(key => [key, simulate(idea, key)]))
   pages.report.innerHTML = `
     <button class="button back-link" type="button" data-view="ideas">${icon('back')} My ideas</button>
+    <div class="impact-print">IMPACT Simulation Lab · BT International</div>
     <div class="report-head">
       <div class="page-heading">
         <div><p class="eyebrow">${escapeText(idea.category)} · ${scenarioPresets[selected].label}</p><h1 id="report-title" tabindex="-1">${escapeText(idea.title)}</h1></div>
@@ -390,7 +391,8 @@ function renderReport() {
         </div>
       </div>
     </div>
-    <section class="imCycle"></section><div class="report-tabs" role="tablist" aria-label="Simulation report">
+    <section class="imCycle" aria-label="IMPACT cycle"></section>
+    <div class="report-tabs" role="tablist" aria-label="Simulation report">
       ${tabs.map(({ id, label, icon: pictogram }) => `
         <button class="tab" type="button" id="tab-${id}" role="tab" aria-controls="panel-${id}" data-tab="${id}" aria-selected="${id === activeTab}" tabindex="${id === activeTab ? 0 : -1}">${icon(pictogram)} ${label}</button>`).join('')}
     </div>
@@ -507,7 +509,7 @@ paintIcons(document)
 
 const impactSteps = [
  ['Identify','What problem have you seen, who faces it and how often?','Value lever and opportunity','Save money, make money or invest smarter'],
- ['Measure','Compare the scenarios below. Record the current cost or revenue, expected change, risks and dependencies.','Baseline and assumptions','Include the source, period and unit of measure'],
+ ['Measure','Compare scenarios against today’s costs or revenue. Record the expected change, risks and dependencies.','Baseline and assumptions','Include the source, period and unit of measure'],
  ['Prioritise','Use pilot evidence and feasibility to rank the idea for the monthly Dragon’s Den. The cohort recommends and SLT decides funding.','Decision and rationale','Progress, Develop or Decline. Include the reason and feedback to the submitter'],
  ['Act','After approval, agree delivery support and review progress fortnightly.','Delivery plan','Owner, next milestone, due date and support needed'],
  ['Capture','Compare actual performance with the baseline for the same period. Keep verified EBITDA separate from simulated cash flow.','Realised benefit','Actual £ impact, period, evidence, verifier and sign-off date'],
@@ -519,13 +521,19 @@ function impactIndex(entry){
 }
 function impactPanel(root,entry=null){
  const active=impactIndex(entry)
- root.innerHTML='<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px"><strong style="font-size:19px;color:#53159a">Project IMPACT</strong><span>From idea to verified EBITDA impact</span></div><div class="imSteps"></div><div class="imDetail"></div>'
+ root.innerHTML = `
+   <div class="imHeading">
+     <h2>The IMPACT cycle</h2>
+     <span>${entry ? 'Select a stage to review its evidence.' : 'Select a stage to see what to do.'}</span>
+   </div>
+   <div class="imSteps" role="group" aria-label="Six IMPACT stages"></div>
+   <div class="imDetail"></div>`
  const strip=root.querySelector('.imSteps'), detail=root.querySelector('.imDetail')
  function display(i){
    const [,help,label,hint]=impactSteps[i]
    Array.from(strip.children).forEach((b,n)=>{
      b.setAttribute('aria-pressed',String(n===i))
-     if(n===impactIndex(entry))b.setAttribute('aria-current','step')
+     if(entry && n===impactIndex(entry))b.setAttribute('aria-current','step')
      else b.removeAttribute('aria-current')
    })
    detail.replaceChildren()
@@ -569,28 +577,15 @@ function impactPanel(root,entry=null){
  impactSteps.forEach(([name],i)=>{
    const button=document.createElement('button')
    button.type='button'
-   button.innerHTML='<b>'+name[0]+'</b>'+name
+   button.innerHTML='<b aria-hidden="true">'+name[0]+'</b><span>'+name+'</span>'
    button.onclick=()=>display(i)
    strip.append(button)
  })
  display(active)
 }
-document.head.insertAdjacentHTML('beforeend',`<style>
-.imCycle{background:white;color:#241635;border:1px solid #e2d9ef;border-radius:18px;margin:20px 0;padding:clamp(14px,2vw,26px);font-size:14px;line-height:1.5}
-.imSteps{display:grid;grid-template-columns:repeat(6,1fr);gap:6px;margin:15px 0}
-.imSteps button{border:1px solid transparent;background:#f4effb;color:#50168f;border-radius:10px;padding:10px 2px;font:inherit;font-weight:600;cursor:pointer}
-.imSteps b{display:block;font-size:20px}
-.imSteps button[aria-current]{border-color:#600bb3}
-.imSteps button[aria-pressed=true]{background:#56109e;color:white}
-.imSteps button:hover{box-shadow:0 0 0 2px #ae83e5}
-.imDetail p{margin:0 0 10px}
-.imDetail label,.imDetail small{display:block;margin:8px 0 0}
-.imDetail textarea{display:block;width:100%;box-sizing:border-box;font:inherit;color:inherit;background:#faf9fd;border:1px solid #bcb0d0;border-radius:8px;padding:10px;margin:6px 0 10px;resize:vertical}
-.imDetail [hidden]{display:none}
-@media(max-width:760px){.imSteps{grid-template-columns:repeat(3,1fr);font-size:12px}}
-</style>`)
 const impactHome=document.createElement('section')
 impactHome.className='imCycle'
+impactHome.setAttribute('aria-label','IMPACT cycle')
 document.querySelector('#home-page .hero').after(impactHome)
 impactPanel(impactHome)
 
