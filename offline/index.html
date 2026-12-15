@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#130d28">
+<meta name="robots" content="noindex">
+<title>IMPACT Simulation Lab | Offline download</title>
+<link rel="icon" type="image/svg+xml" href="../assets/bt.svg">
+<style>
+@font-face{font-family:Inter;src:url("../assets/inter.woff2") format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Manrope;src:url("../assets/manrope.woff2") format("woff2");font-weight:200 800;font-display:swap}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:clamp(14px,4vw,40px);font:1rem/1.6 Inter,system-ui,sans-serif;color:#1b1631;background:#f5f4fa}
+main{max-width:650px;width:100%;background:#fff;border-radius:20px;overflow:hidden;box-shadow:0 16px 50px #300d5412}
+header{padding:clamp(22px,5vw,40px);background:linear-gradient(90deg,#100c28 7%,#100c28c9 46%,#100c2833),#120d24 url("../assets/fabric.webp") center right/cover no-repeat;color:#fff}
+.brand{display:flex;align-items:center;gap:10px;font:750 .9rem Manrope,system-ui,sans-serif}
+.brand img{height:31px;filter:invert(1)}
+h1{font:800 clamp(1.8rem,5vw,2.8rem)/1.14 Manrope,system-ui,sans-serif;letter-spacing:-.045em;margin:30px 0 4px}
+header p{color:#e6d9ff;margin:0}
+section{padding:clamp(22px,5vw,36px)}
+p{margin:0 0 14px}
+h2{font:800 1.4rem Manrope,system-ui,sans-serif;letter-spacing:-.03em;margin:0 0 8px}
+a{color:#53129a;font-weight:650;text-underline-offset:4px}
+a:focus-visible{outline:3px solid #9f82de;outline-offset:4px}
+.download{display:inline-flex;align-items:center;gap:14px;justify-content:center;border-radius:10px;background:#5c19ac;color:#fff;padding:13px 20px;text-decoration:none}
+.download:hover{background:#421382}
+small{display:block;font-size:.82rem;color:#67617c;margin:8px 0 0;overflow-wrap:anywhere}
+footer{border-top:1px solid #ece7f4;padding-top:18px;margin-top:24px;color:#605977;font-size:.885rem}
+</style>
+</head>
+<body>
+<main>
+<header><div class="brand"><img alt="" src="../assets/bt.svg">BT International</div>
+<h1>IMPACT Simulation Lab</h1>
+<p>Offline edition · All six stages and the executive dashboard</p></header>
+<section>
+<h2>Save the lab to your computer</h2>
+<p>Open the downloaded HTML file in Edge or Chrome. You can run the lab without an internet connection.</p>
+<a class="download" id="save" href="./IMPACT_Simulation_Lab_Offline.html" download="IMPACT_Simulation_Lab_Offline.html"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>Download offline HTML</a>
+<small>IMPACT_Simulation_Lab_Offline.html · 3.29 MB</small>
+<footer><p>Keep the file in the same location and use the same browser profile to reopen saved ideas. Your online and offline records are separate. Only links to external sources need an internet connection.</p>
+<a href="../index.html">Open the online lab</a></footer>
+</section>
+</main>
+<script>
+if (new URLSearchParams(location.search).get('download') === '1') {
+  document.getElementById('save').click()
+}
+</script>
+</body>
+</html>
